@@ -1,0 +1,17 @@
+VULORA AI — INTEGRATION READINESS
+
+Status: Pending official API documentation.
+
+The V16 project ZIP and accompanying V17 request do not contain the provider's API endpoint, request payload, response schema, authentication scheme, model identifiers, or rate limits. It would be unsafe to guess these values.
+
+Required from the VULORA AI provider:
+- Official API base URL and endpoint paths
+- Authentication method and secret handling instructions
+- Request and response JSON schemas
+- Supported model / Fast Mode / Quality Mode identifiers, if any
+- Streaming support, timeout guidance and rate limits
+- Document upload constraints and supported file types
+
+Recommended architecture:
+Browser Smart Academy -> authenticated application backend -> VULORA AI API.
+The backend must validate the Supabase user/session, authorize the feature, enforce rate limits and input limits, call VULORA AI using a server-side secret, and return a normalized response. Never call a secret-key API directly from app.js.

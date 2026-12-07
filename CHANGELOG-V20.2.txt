@@ -1,0 +1,25 @@
+SMART ACADEMY V20.2 CHANGELOG
+==============================
+
+Added:
+- Dedicated Console workspace in primary navigation for all existing roles.
+- Console internal navigation: Overview, Assistant, Connection, History,
+  Preferences.
+- Independent VULORA AI Assistant view with streamed chat.
+- Local account-scoped conversation management and retry handling.
+- Connection diagnostics and endpoint configuration.
+
+Changed:
+- VULORA AI is no longer injected as a floating assistant across all pages.
+- Console is now the only Smart Academy location for the VULORA assistant.
+- Service worker cache namespace updated to V20.2.
+
+Preserved:
+- Existing Study Planner module and route.
+- Existing Supabase auth, dashboards, application pages and database files.
+- VULORA AI independent identity and attribution.
+
+Known external requirements:
+- Live VULORA API must be deployed and CORS configured.
+- Provider keys and model routing must be configured in the VULORA server.
+- Public production use should add authenticated proxying and rate limiting.

@@ -1,0 +1,41 @@
+SMART ACADEMY V20 — ADVANCED ANTI-SLOP AUDIT
+===========================================
+
+VERIFIED IN PACKAGE
+-------------------
+[PASS] Original V19.2 archive extracted and retained as the baseline.
+[PASS] Added a standalone Personal Study Planner module.
+[PASS] Planner title/subject/date/priority inputs are bounded and validated.
+[PASS] Planner data is normalized before rendering; malformed storage falls back safely.
+[PASS] Planner renders user-provided strings with textContent, not HTML interpolation.
+[PASS] Planner clearly states DEVICE ONLY / no cross-device or Supabase sync.
+[PASS] Planner local storage is namespaced by current authenticated user ID (guest isolated).
+[PASS] Focus Mode completed-session counter uses per-user storage namespace.
+[PASS] Read-only user-ID accessor exposes no auth token or profile fields.
+[PASS] Service worker cache version updated and new planner added to shell list.
+[PASS] PWA manifest and HTML asset versions updated to V20.
+[PASS] Existing Live Classroom preview truth labels and original migrations retained.
+[PASS] Existing Supabase/LiveKit secrets were not added or fabricated.
+
+STATIC VALIDATION
+-----------------
+JavaScript syntax checks were run for app.js, enhancements.js, focus-mode.js,
+live-classroom-v19.js and study-planner-v20.js. ZIP integrity test passed.
+
+NOT VERIFIED / NOT CLAIMED
+--------------------------
+[NOT VERIFIED] Live Supabase authentication against the owner's project.
+[NOT VERIFIED] Correctness of deployed Supabase RLS policies/schema.
+[NOT VERIFIED] LiveKit token endpoint, room join, camera/microphone, streaming or presence.
+[NOT VERIFIED] Realtime chat, shared notes or synchronized classroom controls.
+[NOT VERIFIED] Cross-device Study Planner synchronization (not implemented).
+[NOT VERIFIED] Full browser E2E, accessibility audit or real-device responsive test.
+
+RECOMMENDED NEXT BACKEND PHASE
+------------------------------
+1. Audit Supabase schema and RLS against all migrations.
+2. Implement authenticated LiveKit token endpoint with class membership and role checks.
+3. Implement real room join/leave, host publishing and student subscribing.
+4. Implement realtime classroom chat and presence with RLS.
+5. If desired, migrate Study Planner tasks to a Supabase table with strict per-user RLS.
+6. Obtain official VULORA AI API documentation before implementing its backend proxy.

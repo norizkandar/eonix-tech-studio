@@ -1,0 +1,34 @@
+SMART ACADEMY V20.2 — CONSOLE ANTI-SLOP AUDIT
+================================================
+
+IMPLEMENTED IN SOURCE
+---------------------
+[PASS] Console primary navigation entry added for student, teacher and parent.
+[PASS] Console internal navigation includes Overview, Assistant, Connection,\n       Provider Status, Model Information, History and Preferences.
+[PASS] VULORA AI Assistant is inside Console, not a separate sidebar item.
+[PASS] Legacy floating assistant injection is removed from index loading.
+[PASS] Study Planner remains a separate navigation destination/module.
+[PASS] Existing VULORA /api/status and /api/chat contract reused.
+[PASS] Fast and Quality mode values forwarded to backend.
+[PASS] SSE token streaming parser retained and extended.
+[PASS] Local conversation history, new chat, rename, delete, clear, copy, retry.
+[PASS] Connection endpoint configuration and status/error display.
+[PASS] No API key input or frontend secret storage.
+[PASS] Provider/model display only uses fields returned by status API.
+[PASS] Responsive CSS includes desktop, tablet and mobile breakpoints.
+
+NOT VERIFIED
+------------
+[NOT VERIFIED] Live Render API health, CORS, provider credentials or quotas.
+[NOT VERIFIED] Real Gemini/Ollama model routing for Fast and Quality.
+[NOT VERIFIED] Browser end-to-end tests and live Supabase authentication.
+[NOT VERIFIED] Durable authenticated per-user API authorization/rate limiting.
+[NOT VERIFIED] Supabase-synced conversation history.
+
+SECURITY NOTE
+-------------
+The V20.1 integration guide explicitly says CORS is not authentication and
+that the supplied endpoint has no durable per-user authorization/rate limit.
+The existing direct browser-to-VULORA architecture is preserved for
+compatibility, but a secured backend proxy is required before broad public
+production deployment.

@@ -1,0 +1,47 @@
+SMART ACADEMY V19.2 — ADVANCED ANTI-SLOP AUDIT
+================================================
+
+SCOPE
+-----
+Inspected and modified the supplied project ZIP. Existing project files were retained; the package was not replaced with a demo.
+
+CODE CHANGES
+------------
+[PASS] Live Classroom local storage is namespaced by current authenticated user ID (guest preview separate).
+[PASS] Local storage is normalized before use; malformed JSON and invalid data structures fall back safely.
+[PASS] Persisted chat messages are bounded by count and text/name lengths.
+[PASS] Notes are bounded and rendered through escaped template content.
+[PASS] Chat body/name use textContent.
+[PASS] Storage write failures are surfaced rather than claiming a successful save.
+[PASS] Empty microphone click listener removed; microphone remains disabled without LiveKit.
+[PASS] Local preview timer handles are tracked and cleared on renderer re-entry.
+[PASS] Updated document title and cache-busting version.
+[PASS] Updated service-worker cache version.
+[PASS] Existing application files, SQL migrations, assets, and nested V16 backup retained in source package.
+[PASS] README describes real functionality and backend requirements.
+[PASS] VULORA AI is not described as a subsidiary of Eonix Tech Studio.
+
+STATIC VALIDATION
+-----------------
+The package creator performed JavaScript syntax checks and archive integrity verification on the files included in this ZIP. This is not a browser end-to-end test.
+
+NOT CLAIMED / NOT VERIFIED
+-------------------------
+[NOT VERIFIED] Supabase authentication against a live project.
+[NOT VERIFIED] Supabase Row Level Security correctness or deployed schema.
+[NOT VERIFIED] LiveKit room join, audio/video, teacher controls, or participant token endpoint.
+[NOT VERIFIED] Cross-account testing in separate authenticated browser sessions.
+[NOT VERIFIED] Real-time chat, shared notes, audience counts, push notifications.
+[NOT VERIFIED] Full visual keyboard/screen-reader and device testing.
+
+REMAINING BACKEND REQUIREMENTS
+------------------------------
+1. Authenticated server endpoint that validates user, class membership/teacher role, and issues short-lived LiveKit tokens.
+2. LiveKit room configuration and teacher publishing / student subscribing workflow.
+3. Realtime chat persistence and Supabase RLS tied to class membership.
+4. Database-backed shared notes, hand raise, reactions, session status, and participant presence if those are desired.
+5. Deployment-time verification of existing Supabase policies and secrets handling.
+
+HONEST STATUS
+-------------
+Live Classroom remains a clearly labelled local preview. No fake viewers, seeded chat users, simulated stream connection, or fabricated success state was added.

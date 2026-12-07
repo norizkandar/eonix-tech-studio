@@ -4,13 +4,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#17112F">
-  <meta name="description" content="Smart Academy — Beyond the Grade.">
+  <meta name="theme-color" content="#071932">
+  <meta name="color-scheme" content="dark">
+  <meta name="application-name" content="Smart Academy">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Smart Academy">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="assets/smart-academy-mark.svg">
+  <link rel="apple-touch-icon" href="assets/smart-academy-mark.svg">
+  <meta name="description" content="SMART ACADEMY · BEYOND THE GRADE · POWERED BY VULORA AI · V20.4">
   <meta name="google-site-verification" content="v5mDBIUS65HTOal5Eomv26ZHuoqDJNgRkTEBId_ix-A">
 
-  <title>Smart Academy | Beyond the Grade</title>
+  <title>Smart Academy V20 | Beyond the Grade</title>
+  <meta name="color-scheme" content="dark light">
 
-  <link rel="stylesheet" href="styles.css?v=20261116">
+  <link rel="stylesheet" href="styles.css?v=20261205-v204">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,6 +39,10 @@
       }
     })();
   </script>
+  <link rel="stylesheet" href="live-classroom-v19.css?v=20261205-v204">
+  <link rel="stylesheet" href="console-v20-2.css?v=20261205-v204">
+  <link rel="stylesheet" href="v20-4-design-restoration.css?v=20261205-v204">
+  <link rel="stylesheet" href="blue-black-theme.css?v=20261208-v204">
 </head>
 
 <body>
@@ -39,12 +52,14 @@
   ========================================== -->
 
   <div id="splash" class="splash">
+    <button id="skipIntro" class="intro-skip" type="button">Skip intro <span aria-hidden="true">→</span></button>
     <div class="splash-content">
-      <div class="logo-orb">SA</div>
+      <div class="logo-orb"><img src="assets/smart-academy-mark.svg" alt="Smart Academy logo"></div>
       <h1>SMART ACADEMY</h1>
-      <p>BEYOND THE GRADE.</p>
+      <p>BEYOND THE GRADE</p>
+      <div class="vulora-intro">POWERED BY <strong>VULORA AI</strong></div>
       <div class="splash-loader"></div>
-      <small>Created by Norizkandar · Eonix Tech Studio</small>
+      <small>A LEARNING ECOSYSTEM BY EONIX TECH STUDIO</small>
     </div>
   </div>
 
@@ -62,7 +77,7 @@
       <aside class="auth-promo">
 
         <div class="promo-brand">
-          <div class="brand-orb">SA</div>
+          <div class="brand-orb"><img src="assets/smart-academy-mark.svg" alt="Smart Academy logo"></div>
 
           <div>
             <strong>SMART ACADEMY</strong>
@@ -203,13 +218,7 @@
               required
             >
 
-            <label for="signupRole">Account type</label>
-
-            <select id="signupRole" required>
-              <option value="student">Student</option>
-              <option value="teacher">Teacher</option>
-              <option value="parent">Parent</option>
-            </select>
+            <p class="signup-role-note">New accounts start with Student access. Teacher and Parent access must be assigned securely by an administrator.</p>
 
             <button class="primary-btn" type="submit">
               Create Account
@@ -258,7 +267,7 @@
 
       <div class="sidebar-brand">
 
-        <div class="brand-orb">SA</div>
+        <div class="brand-orb"><img src="assets/smart-academy-mark.svg" alt="Smart Academy logo"></div>
 
         <div class="sidebar-brand-text">
           <strong>SMART</strong>
@@ -512,47 +521,7 @@
     class="sidebar-overlay"
     aria-hidden="true"
   ></div>
-
-
-
-  <!-- =========================================
-       THEME CONTROLLER
-  ========================================== -->
-
-  <script>
-    (() => {
-      const root = document.documentElement;
-      const themeButton = document.getElementById("themeToggle");
-
-      if (!themeButton) return;
-
-      function updateThemeIcon() {
-        themeButton.textContent =
-          root.dataset.theme === "dark" ? "☼" : "☾";
-      }
-
-      updateThemeIcon();
-
-      themeButton.addEventListener("click", () => {
-        const next =
-          root.dataset.theme === "dark" ? "light" : "dark";
-
-        root.dataset.theme = next;
-
-        try {
-          localStorage.setItem("smart-academy-theme", next);
-        } catch (error) {
-          console.warn("Unable to save theme preference.");
-        }
-
-        updateThemeIcon();
-      });
-    })();
-  </script>
-
-
-
-  <!-- =========================================
+<!-- =========================================
        MOBILE SIDEBAR CONTROLLER
   ========================================== -->
 
@@ -602,7 +571,17 @@
        APPLICATION JAVASCRIPT
   ========================================== -->
 
-  <script src="app.js?v=20261116"></script>
+  <script src="live-classroom-v19.js?v=20261208-v204-live"></script>
+  <script src="app.js?v=20261208-v204-live"></script>
+  <script src="enhancements.js?v=20261205-v204"></script>
+  <script>
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(error => console.info("Offline shell unavailable:", error)));
+    }
+  </script>
 
+  <script src="focus-mode.js?v=20261205-v204"></script>
+  <script src="study-planner-v20.js?v=20261205-v204"></script>
+  <script src="console-v20-2.js?v=20261205-v204"></script>
 </body>
 </html>

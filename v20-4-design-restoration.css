@@ -1,0 +1,160 @@
+/* SMART ACADEMY V20.4 — Design restoration & intentional polish
+   Loaded after the original V20.2 design system and feature styles.
+   This layer restores depth and brand character without flattening the UI
+   or imposing a universal card/dashboard template. */
+
+:root {
+  --sa-accent-cyan: #5592e8;
+  --sa-accent-cyan-soft: rgba(85, 146, 232, .13);
+  --sa-depth-shadow: 0 14px 38px rgba(2, 10, 22, .24);
+  --sa-edge-highlight: rgba(255, 255, 255, .075);
+}
+
+/* Keep the original purple / electric-blue identity, with a navy depth layer. */
+:root[data-theme="dark"] body {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(57, 139, 255, .075), transparent 34%),
+    radial-gradient(ellipse at 96% 16%, rgba(92, 160, 255, .075), transparent 32%),
+    var(--bg);
+}
+
+/* Restore the original premium splash treatment that V20.3 suppressed. */
+.splash {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(92, 160, 255, .23), transparent 45%),
+    radial-gradient(ellipse at 80% 80%, rgba(57, 139, 255, .12), transparent 40%),
+    #0a1018;
+}
+.splash::before,
+.splash::after {
+  display: initial;
+}
+.splash-content {
+  animation: sa-arrive .65s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes sa-arrive {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.logo-orb,
+.brand-orb {
+  box-shadow:
+    0 10px 35px rgba(92, 160, 255, .30),
+    0 0 0 1px rgba(255,255,255,.10),
+    inset 0 1px 0 rgba(255,255,255,.25);
+}
+
+/* Give primary actions their intended visual weight and responsive feedback. */
+.primary-btn {
+  box-shadow: 0 8px 22px rgba(92, 160, 255, .22);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.primary-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(92, 160, 255, .30);
+  filter: saturate(1.08);
+}
+.primary-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 5px 14px rgba(92, 160, 255, .20);
+}
+
+/* Layer depth selectively; retain each module's own composition and surfaces. */
+#content .card,
+#content .panel,
+#content .dashboard-card,
+#content .widget,
+.content .card,
+.content .panel,
+.content .dashboard-card,
+.content .widget,
+.auth-card,
+.sa-console-panel,
+.sa-console-chat-shell {
+  box-shadow: var(--shadow-sm);
+}
+#content .card:hover,
+#content .dashboard-card:hover,
+#content .widget:hover,
+.content .card:hover,
+.content .dashboard-card:hover,
+.content .widget:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+
+/* Existing stat cards already have a distinct composition; refine, don't replace. */
+.stat-card {
+  box-shadow: var(--shadow-sm);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--surface) 94%, var(--primary) 6%), var(--surface));
+}
+.stat-card::after {
+  opacity: .72;
+}
+.stat-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+
+/* Restore the premium, layered treatment for classroom tiles without changing layout. */
+.class-card {
+  box-shadow: var(--shadow-sm);
+}
+.class-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+/* Cyan is a detail colour for active/focus states, not a replacement brand palette. */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--sa-accent-cyan);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--sa-accent-cyan-soft);
+}
+
+/* Keep transitions restrained and respect users who request reduced motion. */
+.sidebar,
+.topbar,
+.primary-btn,
+.secondary-btn,
+.icon-btn,
+.class-card,
+#content .card,
+#content .dashboard-card,
+.content .card,
+.content .dashboard-card {
+  transition-duration: .2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-content,
+  .splash-loader::after {
+    animation: none !important;
+  }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+@media (max-width: 700px) {
+  .modal-box {
+    width: min(100% - 20px, 560px);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+  }
+  #content, .content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  table {
+    max-width: 100%;
+  }
+}

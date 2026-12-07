@@ -1,58 +1,17 @@
-# Smart Academy V2
+# Smart Academy V20.4 — Design Restoration
 
-Smart Academy — Beyond The Grade.
+## Release intent
+V20.4 corrects the visual regression introduced by the V20.3 refinement layer. It restores the original V20.2 visual character while retaining the application source and functional modules from V20.3.
 
-## Included
+## Design approach
+- The original `styles.css`, `console-v20-2.css`, and `live-classroom-v19.css` are retained.
+- The V20.3 flattening layer is no longer loaded.
+- `v20-4-design-restoration.css` restores intentional depth, the original purple/electric-blue brand treatment, premium button feedback, and restrained cyan focus details.
+- Module layouts are not homogenized into a common card template.
+- Existing JavaScript, Supabase configuration, SQL migrations, LiveKit integration, and VULORA AI integration are preserved.
 
-- Supabase authentication
-- Student / Teacher / Parent roles
-- Class marketplace UI
-- Class Replay page
-- Secure replay access architecture
-- Private Supabase Storage bucket
-- Enrollment-based replay access
-- Wallet + verified payment architecture
-- Payment webhook placeholder
-- Responsive mobile/tablet UI
-- Futuristic blue / emerald / dark navy design
+## Run locally
+Serve this folder from a local HTTP server (not `file://`) so service-worker and browser module behavior can work as expected. Configure the existing backend services using the supplied project configuration and deployment environment.
 
 ## Important
-
-This package does NOT fake payment success or fake video recordings.
-
-For real production use, configure:
-1. Supabase project.
-2. SQL migration.
-3. Supabase Edge Functions.
-4. Private class-replays storage.
-5. TNG/FPX payment provider and webhook.
-6. Video recording provider / LIVE infrastructure.
-
-The frontend only contains a Supabase publishable key. Never put a Supabase service-role key, payment secret, webhook secret, or other server secret in GitHub Pages frontend code.
-
-## GitHub Pages
-
-Upload:
-- index.html
-- styles.css
-- app.js
-
-to your repository root.
-
-Then run `supabase/migrations/001_smart_academy_v2.sql` in Supabase SQL Editor.
-
-## Replay
-
-Teacher publishes a row in `class_replays` with:
-- class_id
-- title
-- subject
-- teacher_name
-- storage_path
-- published = true
-
-The frontend calls the `create-replay-access` Edge Function. The function verifies authentication and enrollment and returns a short-lived signed URL from the private storage bucket.
-
-## Payment
-
-The frontend never changes wallet balance after a button click. Payment status must be verified by the payment provider webhook on the backend.
+This is a source-level visual restoration. Live authentication, database policies, VULORA API calls, LiveKit media, and cross-device behavior still require staging tests against configured services. See `TESTING-REPORT.md`.

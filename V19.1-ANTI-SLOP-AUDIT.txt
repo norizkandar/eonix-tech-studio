@@ -1,0 +1,17 @@
+V19.1 ANTI-SLOP RELEASE AUDIT
+
+[PASS] Existing V18 project files retained in the V19 package.
+[PASS] Existing app route for live-classroom retained.
+[PASS] Removed fabricated seeded chat messages.
+[PASS] Removed fixed audience number.
+[PASS] No misleading LIVE badge while no stream exists.
+[PASS] Disabled unavailable microphone interaction.
+[PASS] Local chat is explicitly not broadcast.
+[PASS] Local notes are explicitly not shared.
+[PASS] Connection guidance describes server-side token requirements.
+[PASS] User-entered text is escaped or inserted using textContent.
+[PASS] Added empty states and question filter.
+[PASS] Added reduced-motion handling.
+[PASS] Updated PWA manifest/cache-busting for the refined V19 assets.
+
+LIMITATION: This audit covers code/static review and syntax validation, not a live multi-user deployment. LiveKit/Supabase backend integration and authenticated end-to-end testing remain required before claiming real live streaming.

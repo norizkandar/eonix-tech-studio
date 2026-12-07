@@ -1,0 +1,158 @@
+/* SMART ACADEMY V20.4 — PREMIUM BLUE × BLACK THEME
+   Palette-only overrides. Existing layout, dimensions and typography are unchanged. */
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#030508;
+  --bg-secondary:#070e17;
+  --surface:#0a121d;
+  --surface-2:#0d1726;
+  --surface-3:#12233a;
+  --text:#f2f6fc;
+  --text-secondary:#b9c6d8;
+  --muted:#8191a8;
+  --border:#1c2b40;
+  --border-strong:#29446b;
+  --primary:#247fff;
+  --primary-hover:#4a95ff;
+  --primary-soft:#102b50;
+  --blue:#398bff;
+  --blue-soft:#10284a;
+  --lavender:#398bff;
+  --success:#398bff;
+  --success-soft:#10284a;
+  --warning:#6aa8ff;
+  --warning-soft:#10284a;
+  --danger:#6aa8ff;
+  --danger-soft:#10284a;
+  --info:#398bff;
+  --info-soft:#10284a;
+  --sidebar-bg:#050a12;
+  --sidebar-text:#aabad0;
+  --sidebar-active:#10284a;
+  --topbar-bg:rgba(3, 5, 8, .94);
+  --shadow-xs:0 2px 8px rgba(0,0,0,.24);
+  --shadow-sm:0 8px 22px rgba(0,0,0,.32);
+  --shadow-md:0 16px 38px rgba(0,0,0,.42);
+  --shadow-lg:0 28px 70px rgba(0,0,0,.52);
+  --sa-accent-cyan:#398bff;
+  --sa-accent-cyan-soft:rgba(57, 139, 255, .14);
+}
+body,
+#app,
+.app-shell,
+.main-content {
+  background-color:var(--bg);
+  color:var(--text);
+}
+.primary-btn,
+.v19-primary-action,
+button.primary,
+.btn-primary {
+  background:var(--primary);
+  border-color:var(--primary);
+  color:#fff;
+}
+.primary-btn:hover,
+.v19-primary-action:hover,
+button.primary:hover,
+.btn-primary:hover {
+  background:var(--primary-hover);
+  border-color:var(--primary-hover);
+}
+a,
+.link,
+.text-primary,
+.v19-eyebrow {
+  color:#6aa8ff;
+}
+.badge-success,
+.status-success,
+.text-success,
+.success,
+.v19-follow.is-following {
+  color:#8cbcff !important;
+  border-color:#28579a !important;
+  background-color:#10284a !important;
+}
+.badge-danger,
+.status-danger,
+.text-danger,
+.danger,
+.v19-live-pill {
+  color:#d9e9ff !important;
+  border-color:#28579a !important;
+  background-color:#17407a !important;
+}
+.badge-warning,
+.status-warning,
+.text-warning,
+.warning {
+  color:#b8d6ff !important;
+  border-color:#28579a !important;
+  background-color:#10284a !important;
+}
+.splash {
+  background:radial-gradient(ellipse at 50% 45%,#0b1d36 0%,#050b14 50%,#030508 100%) !important;
+}
+.splash:before,
+.splash:after {
+  border-color:rgba(57, 139, 255, .16) !important;
+}
+.logo-orb,
+.brand-orb {
+  background:linear-gradient(145deg,#398bff,#0a2f63) !important;
+  box-shadow:0 0 42px rgba(57, 139, 255, .26) !important;
+}
+.logo-orb img,
+.brand-orb img {
+  display:block;
+  width:72%;
+  height:72%;
+  object-fit:contain;
+  filter:hue-rotate(24deg) saturate(.88);
+}
+.splash-content>p,
+.vulora-intro strong {
+  color:#6aa8ff !important;
+}
+.vulora-intro {
+  color:#b9c6d8 !important;
+}
+.intro-skip {
+  border-color:rgba(106, 168, 255, .35) !important;
+  background:rgba(10, 23, 42, .7) !important;
+  color:#eaf3ff !important;
+}
+.v19-live-stage,
+.v19-chat-header,
+.v19-video-area {
+  background:#050a12 !important;
+  border-color:#1c2b40 !important;
+}
+.v19-stage-top {
+  background:#08121f !important;
+}
+.v19-host-avatar {
+  background:linear-gradient(135deg,#247fff,#0a2f63) !important;
+  box-shadow:0 0 0 2px rgba(106, 168, 255, .18) !important;
+}
+.v19-video-area {
+  background:radial-gradient(ellipse at 50% 30%,#10223b 0,#08101b 45%,#030508 100%) !important;
+}
+.v19-video-glow {
+  background:rgba(57, 139, 255, .16) !important;
+}
+.v19-follow.is-following {
+  color:#8cbcff !important;
+  border-color:#28579a !important;
+}
+.v19-live-pill {
+  background:#17407a !important;
+  color:#eaf3ff !important;
+}
+.v19-preview-chip i {
+  background:#398bff !important;
+  box-shadow:0 0 10px rgba(57, 139, 255, .55) !important;
+}

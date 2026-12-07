@@ -1,0 +1,29 @@
+SMART ACADEMY V20.1 — ADVANCED ANTI-SLOP AUDIT
+================================================
+
+IMPLEMENTED
+-----------
+[PASS] Added a floating VULORA AI study assistant widget.
+[PASS] Uses the VULORA AI /api/chat streaming contract from the supplied V0.8.0 source.
+[PASS] Sends assistant_type=study; matching VULORA backend instructions added in V0.8.1.
+[PASS] Fast and Quality modes are selectable.
+[PASS] Connection status uses /api/status.
+[PASS] VULORA server URL is configurable in the widget.
+[PASS] Conversation history is namespaced by Smart Academy user ID; guest preview is separate.
+[PASS] History is device-local and bounded to 20 messages.
+[PASS] Assistant responses are rendered as textContent, not injected HTML.
+[PASS] Added responsive styles and service-worker shell entries.
+[PASS] VULORA remains an independent brand.
+
+NOT CLAIMED
+-----------
+[NOT VERIFIED] Live Render deployment of VULORA V0.8.1.
+[NOT VERIFIED] CORS configuration on the live Render service.
+[NOT VERIFIED] Gemini API key, quota, provider health or generated answer.
+[NOT VERIFIED] Production authentication or durable rate limiting for the VULORA API.
+[NOT VERIFIED] Supabase-synced conversation history or access to Smart Academy records.
+
+REQUIRED DEPLOYMENT
+-------------------
+Deploy VULORA-AI-V0.8.1-INTEGRATION.zip and set CORS_ALLOWED_ORIGINS on Render.
+See README-V20.1-VULORA-AI-INTEGRATION.txt.

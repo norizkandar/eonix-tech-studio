@@ -5,7 +5,7 @@ const SUPABASE_PUBLISHABLE_KEY =
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY
-); 
+);
 
 /* =========================================================
    STATE
@@ -21,6 +21,46 @@ const state = {
   notifications: []
 };
 
+// V20: expose a read-only identity accessor for account-scoped local-only tools.
+// No profile data or authentication token is exposed to the browser feature modules.
+window.smartAcademyGetUserId = () => state.user?.id || null;
+
+/* =========================================================
+   SMART ACADEMY THEME — SINGLE SOURCE OF TRUTH
+========================================================= */
+
+const SMART_THEME_KEY = "smart-academy-theme";
+
+function applySmartTheme(theme) {
+  const safeTheme = theme === "light" ? "light" : "dark";
+
+  document.documentElement.dataset.theme = safeTheme;
+  document.body?.classList.toggle("light-mode", safeTheme === "light");
+  document.body?.classList.toggle("dark-mode", safeTheme === "dark");
+
+  try {
+    localStorage.setItem(SMART_THEME_KEY, safeTheme);
+  } catch (error) {
+    console.warn("Theme preference could not be saved:", error);
+  }
+
+  return safeTheme;
+}
+
+function initializeSmartTheme() {
+  let savedTheme = "dark";
+
+  try {
+    savedTheme = localStorage.getItem(SMART_THEME_KEY) || "dark";
+  } catch (error) {
+    console.warn("Theme preference could not be read:", error);
+  }
+
+  applySmartTheme(savedTheme);
+}
+
+initializeSmartTheme();
+
 /* =========================================================
    HELPERS
 ========================================================= */
@@ -33,7 +73,7 @@ function escapeHtml(value = "") {
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
-    "'": "&#039;"
+    "'": "&#004099;"
   }[char]));
 }
 
@@ -128,11 +168,23 @@ const NAV = {
   student: [
     ["home", "⌂", "Home"],
     ["classes", "▣", "Classes"],
+    ["live-classroom", "●", "LIVE Classroom"],
     ["replay", "▶", "Replay"],
     ["homework", "✓", "Homework"],
     ["notes", "✎", "Notes"],
     ["quiz", "?", "Quiz"],
     ["progress", "↗", "Progress"],
+    ["calendar", "▦", "Calendar"],
+    ["attendance", "✓", "Attendance"],
+    ["grades", "▤", "Gradebook"],
+    ["resources", "▣", "Resources"],
+    ["planner", "◷", "Study Planner"],
+    ["console", "⌘", "Console"],
+    ["learning-path", "⌁", "Learning Path"],
+    ["flashcards", "▤", "Flashcards"],
+    ["bookmarks", "☆", "Smart Bookmarks"],
+    ["exam-center", "◎", "Exam Center"],
+    ["reports", "▥", "Reports"],
     ["chat", "◌", "Messages"],
     ["notifications", "🔔", "Notifications"],
     ["profile", "◉", "Profile"]
@@ -141,11 +193,20 @@ const NAV = {
   teacher: [
     ["home", "⌂", "Dashboard"],
     ["classes", "▣", "Classes"],
+    ["live-classroom", "●", "LIVE Classroom"],
     ["class-pricing", "◇", "Class Pricing"],
     ["replay", "▶", "Replay"],
     ["homework", "✓", "Homework"],
     ["notes", "✎", "Notes"],
     ["quiz", "?", "Quiz"],
+    ["calendar", "▦", "Calendar"],
+    ["attendance", "✓", "Attendance"],
+    ["grades", "▤", "Gradebook"],
+    ["resources", "▣", "Resources"],
+    ["planner", "◷", "Study Planner"],
+    ["console", "⌘", "Console"],
+    ["exam-center", "◎", "Exam Builder"],
+    ["reports", "▥", "Reports"],
     ["chat", "◌", "Messages"],
     ["notifications", "🔔", "Notifications"],
     ["earnings", "RM", "Earnings"],
@@ -155,8 +216,16 @@ const NAV = {
   parent: [
     ["home", "⌂", "Home"],
     ["classes", "▣", "Classes"],
+    ["live-classroom", "●", "LIVE Classroom"],
     ["replay", "▶", "Replay"],
     ["progress", "↗", "Progress"],
+    ["calendar", "▦", "Calendar"],
+    ["attendance", "✓", "Attendance"],
+    ["grades", "▤", "Gradebook"],
+    ["resources", "▣", "Resources"],
+    ["planner", "◷", "Study Planner"],
+    ["console", "⌘", "Console"],
+    ["reports", "▥", "Reports"],
     ["notifications", "🔔", "Notifications"],
     ["profile", "◉", "Profile"]
   ]
@@ -212,8 +281,6 @@ async function loadProfile() {
 
   const metadata = state.user.user_metadata || {};
 
-  const metadataRole = getAuthRole(state.user);
-
   const { data, error } =
     await supabaseClient
       .from("profiles")
@@ -233,9 +300,10 @@ async function loadProfile() {
       ? data.role
       : null;
 
+  // Public signup metadata is user-controlled. Only use the role
+  // stored in the profiles table; otherwise default to student.
   const role =
     databaseRole ||
-    metadataRole ||
     "student";
 
   state.profile = {
@@ -251,7 +319,7 @@ async function loadProfile() {
 
     role
   };
-  
+
     state.role = role;
 
   console.log("CURRENT ROLE:", role);
@@ -268,7 +336,8 @@ async function showApp() {
 
   updateAvatar();
 
-  state.page = "home";
+  const requestedPage = new URLSearchParams(location.search).get("page");
+  state.page = requestedPage === "live-classroom" ? "live-classroom" : "home";
 
   await renderPage();
 }
@@ -278,6 +347,7 @@ async function showApp() {
 ========================================================= */
 
 async function startApp() {
+  await runV17Intro();
   const { data, error } =
     await supabaseClient.auth.getSession();
 
@@ -840,7 +910,7 @@ async function renderTeacherHome() {
                           margin:12px 0;
                           padding:10px 12px;
                           border-radius:12px;
-                          background:rgba(0,200,255,.08);
+                          background:rgba(0, 106, 255, .08);
                         ">
 
                           🔑
@@ -1309,15 +1379,6 @@ async function renderEarnings() {
    QUIZ
 ========================================================= */
 
-async function renderQuiz() {
-  if (!state.user) return;
-
-  if (state.role === "teacher") {
-    await renderTeacherQuiz();
-  } else {
-    await renderStudentQuiz();
-  }
-}
 
 
 /* =========================================================
@@ -2972,7 +3033,7 @@ async function renderParentHome() {
       <div>
 
         <div class="eyebrow">
-          PARENT DASHBOARD
+          PARENT INSIGHT CENTER
         </div>
 
         <h1>
@@ -3397,7 +3458,7 @@ async function renderClassPricing() {
 
       <div class="card" style="padding:22px;">
         <div style="opacity:.7;">Paid Classes</div>
-        <h2 style="font-size:30px;margin:10px 0;color:#A78BFA;">
+        <h2 style="font-size:30px;margin:10px 0;color:#8bb9fa;">
           ${paid}
         </h2>
         <small>Classes with a price</small>
@@ -3405,7 +3466,7 @@ async function renderClassPricing() {
 
       <div class="card" style="padding:22px;">
         <div style="opacity:.7;">Free Classes</div>
-        <h2 style="font-size:30px;margin:10px 0;color:#60A5FA;">
+        <h2 style="font-size:30px;margin:10px 0;color:#60a0fa;">
           ${free}
         </h2>
         <small>Free tuition classes</small>
@@ -3634,50 +3695,6 @@ let livePreviewStream = null;
 ========================================================= */
 
 
-async function getLiveKitToken(roomName, liveClassId) {
-
-  if (!state.user?.id) {
-    throw new Error("You must be logged in.");
-  }
-
-  if (!liveClassId) {
-    throw new Error("Live class ID is required.");
-  }
-
-  const { data: sessionData, error: sessionError } =
-    await supabaseClient.auth.getSession();
-
-  const accessToken = sessionData?.session?.access_token;
-
-  if (sessionError || !accessToken) {
-    throw new Error("Your login session has expired.");
-  }
-
-  const url =
-    `${LIVEKIT_TOKEN_URL}?live_class_id=${encodeURIComponent(liveClassId)}`;
-
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      "Authorization": `Bearer ${accessToken}`
-    }
-  });
-
-  const result = await response.json();
-
-  if (!response.ok || !result.token) {
-    throw new Error(
-      result.error || "Unable to get LiveKit token."
-    );
-  }
-
-  return result.token;
-}
-
-/* =========================================================
-   START LIVE MODAL — TEACHER
-========================================================= */
-
 function openStartLiveModal(classId) {
 
   const selectedClass =
@@ -3705,7 +3722,7 @@ function openStartLiveModal(classId) {
 
     <div style="
       margin-top:20px;
-      background:#050b12;
+      background:#050a12;
       border-radius:18px;
       overflow:hidden;
       aspect-ratio:16/9;
@@ -3859,314 +3876,6 @@ async function startLiveCamera() {
    TEACHER START LIVE
 ========================================================= */
 
-async function startLiveClass(classId) {
-
-  const title =
-    document
-      .getElementById("liveTitleInput")
-      ?.value
-      .trim();
-
-  const duration =
-    Number(
-      document
-        .getElementById("liveDurationInput")
-        ?.value || 60
-    );
-
-  if (!title) {
-    alert("Please enter a live title.");
-    return;
-  }
-
-  if (!state.user?.id) {
-    alert("You must be logged in.");
-    return;
-  }
-
-  if (
-    typeof LivekitClient === "undefined"
-  ) {
-
-    alert(
-      "LiveKit SDK belum dimuat. Pastikan index.html mempunyai LiveKit script."
-    );
-
-    return;
-  }
-
-  try {
-
-    /* -----------------------------------------
-       Create Supabase live class
-    ----------------------------------------- */
-
-    const {
-      data,
-      error
-    } =
-      await supabaseClient
-        .from("live_classes")
-        .insert({
-
-          class_id: classId,
-
-          teacher_id:
-            state.user.id,
-
-          title: title,
-
-          starts_at:
-            new Date().toISOString(),
-
-          duration_minutes:
-            duration,
-
-          status: "live"
-
-        })
-        .select()
-        .single();
-
-    if (error) {
-
-      console.error(
-        "Start live error:",
-        error
-      );
-
-      alert(
-        error.message ||
-        "Unable to start live."
-      );
-
-      return;
-    }
-
-
-    /* -----------------------------------------
-       Room name
-    ----------------------------------------- */
-
-    const roomName =
-      `live-class-${data.id}`;
-
-
-    /* -----------------------------------------
-       Get LiveKit token
-    ----------------------------------------- */
-
-    const token =
-  await getLiveKitToken(
-    roomName,
-    data.id
-  );
-
-    /* -----------------------------------------
-       Create LiveKit room
-    ----------------------------------------- */
-
-    liveRoom =
-      new LivekitClient.Room({
-
-        adaptiveStream: true,
-
-        dynacast: true
-
-      });
-
-
-    /* -----------------------------------------
-       Remote tracks
-    ----------------------------------------- */
-
-    liveRoom.on(
-      LivekitClient.RoomEvent.TrackSubscribed,
-      (track, publication, participant) => {
-
-        attachLiveTrack(
-          track,
-          participant
-        );
-
-      }
-    );
-
-
-    liveRoom.on(
-      LivekitClient.RoomEvent.TrackUnsubscribed,
-      (track) => {
-
-        track.detach();
-
-      }
-    );
-
-
-    liveRoom.on(
-      LivekitClient.RoomEvent.Disconnected,
-      () => {
-
-        console.log(
-          "Disconnected from LiveKit."
-        );
-
-      }
-    );
-
-
-    /* -----------------------------------------
-       Connect
-    ----------------------------------------- */
-
-    await liveRoom.connect(
-      LIVEKIT_URL,
-      token
-    );
-
-
-    /* -----------------------------------------
-       Publish teacher camera + microphone
-    ----------------------------------------- */
-
-    await liveRoom
-      .localParticipant
-      .enableCameraAndMicrophone();
-
-
-    /* -----------------------------------------
-       Stop preview
-    ----------------------------------------- */
-
-    if (livePreviewStream) {
-
-      livePreviewStream
-        .getTracks()
-        .forEach(track => track.stop());
-
-      livePreviewStream = null;
-
-    }
-
-
-    /* -----------------------------------------
-       Close start modal
-    ----------------------------------------- */
-
-    closeModal();
-
-
-    /* -----------------------------------------
-       Open teacher room
-    ----------------------------------------- */
-
-    openTeacherLiveRoom(
-      data,
-      roomName
-    );
-
-
-    /* -----------------------------------------
-       Attach local video
-    ----------------------------------------- */
-
-    setTimeout(() => {
-
-      attachLocalLiveVideo();
-
-    }, 100);
-
- 
-    
-    showToast(
-      "🔴 Live Class started!"
-    );
-
-  } catch (error) {
-
-    console.error(
-      "LiveKit error:",
-      error
-    );
-
-    alert(
-      error.message ||
-      "Unable to connect to LiveKit."
-    );
-
-  }
-}
-
-/* =========================================================
-   SHARE SCREEN — TEACHER
-========================================================= */
-
-async function toggleScreenShare() {
-
-  if (!liveRoom) {
-    alert("You are not connected to a live class.");
-    return;
-  }
-
-  if (state.role !== "teacher") {
-    alert("Only the teacher can share screen.");
-    return;
-  }
-
-  try {
-
-    const screenPublication =
-      Array.from(
-        liveRoom.localParticipant.trackPublications.values()
-      ).find(
-        publication =>
-          publication.source ===
-          LivekitClient.Track.Source.ScreenShare
-      );
-
-    if (screenPublication) {
-
-      await liveRoom.localParticipant.setScreenShareEnabled(false);
-
-      showToast("🛑 Screen sharing stopped.");
-
-      return;
-    }
-
-    await liveRoom.localParticipant.setScreenShareEnabled(true);
-
-    showToast("🖥️ Screen sharing started.");
-
-  } catch (error) {
-
-    console.error(
-      "Screen share error:",
-      error
-    );
-
-    if (
-      error.name === "NotAllowedError"
-    ) {
-
-      showToast(
-        "Screen sharing cancelled."
-      );
-
-      return;
-    }
-
-    alert(
-      error.message ||
-      "Unable to share screen."
-    );
-
-  }
-}
-
-/* =========================================================
-   TEACHER LIVE ROOM
-========================================================= */
-
 function openTeacherLiveRoom(
   liveClass,
   roomName
@@ -4284,7 +3993,7 @@ function attachLocalLiveVideo() {
       "16px";
 
     video.style.background =
-      "#050b12";
+      "#050a12";
 
     grid.appendChild(
       video
@@ -4379,7 +4088,7 @@ function attachLiveTrack(
     "16px";
 
   element.style.background =
-    "#050b12";
+    "#050a12";
 
   grid.appendChild(
     element
@@ -4389,415 +4098,6 @@ function attachLiveTrack(
 
 /* =========================================================
    LOAD ACTIVE LIVE CLASSES
-========================================================= */
-
-async function loadActiveLiveClasses() {
-
-  const {
-    data,
-    error
-  } =
-    await supabaseClient
-      .from("live_classes")
-      .select(`
-        id,
-        class_id,
-        title,
-        starts_at,
-        duration_minutes,
-        status,
-        classes (
-          id,
-          title,
-          teacher_id
-        )
-      `)
-      .eq(
-        "status",
-        "live"
-      )
-      .order(
-        "starts_at",
-        {
-          ascending: false
-        }
-      );
-
-  if (error) {
-
-    console.error(
-      "Load active live classes:",
-      error
-    );
-
-    return [];
-  }
-
-  return data || [];
-}
-
-
-/* =========================================================
-   STUDENT LIVE LIST
-========================================================= */
-
-async function showStudentLiveClasses() {
-
-  const liveClasses =
-    await loadActiveLiveClasses();
-
-  if (!liveClasses.length) {
-
-    showToast(
-      "No live class right now."
-    );
-
-    return;
-  }
-
-  openModal(`
-
-    <div class="eyebrow">
-      LIVE CLASSES
-    </div>
-
-    <h2>
-      🔴 Live Now
-    </h2>
-
-    <p>
-      Join your teacher's live class.
-    </p>
-
-    <div
-      style="
-        display:grid;
-        gap:14px;
-        margin-top:20px;
-      "
-    >
-
-      ${
-        liveClasses
-          .map(
-            live => `
-
-              <div
-                class="class-card"
-                style="
-                  display:flex;
-                  align-items:center;
-                  justify-content:space-between;
-                  gap:15px;
-                  flex-wrap:wrap;
-                "
-              >
-
-                <div>
-
-                  <span
-                    class="badge"
-                    style="
-                      display:inline-block;
-                      margin-bottom:8px;
-                    "
-                  >
-                    🔴 LIVE NOW
-                  </span>
-
-                  <h3>
-                    ${escapeHtml(
-                      live.title
-                    )}
-                  </h3>
-
-                  <p>
-                    ${escapeHtml(
-                      live.classes?.title ||
-                      "Live Class"
-                    )}
-                  </p>
-
-                </div>
-
-                <button
-                  class="primary-btn"
-                  onclick="joinLiveClass('${live.id}')"
-                >
-                  ▶ Join Live
-                </button>
-
-              </div>
-
-            `
-          )
-          .join("")
-      }
-
-    </div>
-
-  `);
-}
-
-
-/* =========================================================
-   STUDENT JOIN LIVE
-========================================================= */
-
-async function joinLiveClass(
-  liveClassId
-) {
-
-  if (
-    typeof LivekitClient === "undefined"
-  ) {
-
-    alert(
-      "LiveKit SDK belum dimuat."
-    );
-
-    return;
-  }
-
-
-  const {
-    data: liveClass,
-    error
-  } =
-    await supabaseClient
-      .from("live_classes")
-      .select(`
-        id,
-        class_id,
-        title,
-        status,
-        classes (
-          id,
-          title
-        )
-      `)
-      .eq(
-        "id",
-        liveClassId
-      )
-      .maybeSingle();
-
-
-  if (
-    error ||
-    !liveClass
-  ) {
-
-    console.error(
-      "Join live:",
-      error
-    );
-
-    showToast(
-      "Live class not found."
-    );
-
-    return;
-  }
-
-
-  if (
-    liveClass.status !== "live"
-  ) {
-
-    showToast(
-      "This live class has ended."
-    );
-
-    return;
-  }
-
-
-  try {
-
-    /* -----------------------------------------
-       Same room as teacher
-    ----------------------------------------- */
-
-    const roomName =
-      `live-class-${liveClass.id}`;
-
-
-    /* -----------------------------------------
-       Get token
-    ----------------------------------------- */
-
-    const token =
-  await getLiveKitToken(
-    roomName,
-    liveClass.id
-  );
-
-    /* -----------------------------------------
-       Create room
-    ----------------------------------------- */
-
-    liveRoom =
-      new LivekitClient.Room({
-
-        adaptiveStream: true,
-
-        dynacast: true
-
-      });
-
-
-    /* -----------------------------------------
-       Remote track event
-    ----------------------------------------- */
-
-    liveRoom.on(
-      LivekitClient.RoomEvent.TrackSubscribed,
-      (
-        track,
-        publication,
-        participant
-      ) => {
-
-        attachLiveTrack(
-          track,
-          participant
-        );
-
-      }
-    );
-
-
-    liveRoom.on(
-      LivekitClient.RoomEvent.TrackUnsubscribed,
-      (track) => {
-
-        track.detach();
-
-      }
-    );
-
-
-    liveRoom.on(
-      LivekitClient.RoomEvent.Disconnected,
-      () => {
-
-        console.log(
-          "Student disconnected from LiveKit."
-        );
-
-      }
-    );
-
-
-    /* -----------------------------------------
-       Connect
-    ----------------------------------------- */
-
-    await liveRoom.connect(
-      LIVEKIT_URL,
-      token
-    );
-
-
-    /* -----------------------------------------
-       Close list modal
-    ----------------------------------------- */
-
-    closeModal();
-
-
-    /* -----------------------------------------
-       Open student room
-    ----------------------------------------- */
-
-    openStudentLiveRoom(
-      liveClass
-    );
-
-
-    /* -----------------------------------------
-       Enable student camera + mic
-    ----------------------------------------- */
-
-    try {
-
-      await liveRoom
-        .localParticipant
-        .enableCameraAndMicrophone();
-
-    } catch (mediaError) {
-
-      console.warn(
-        "Student camera/mic unavailable:",
-        mediaError
-      );
-
-    }
-
-
-    /* -----------------------------------------
-       Attach existing teacher tracks
-    ----------------------------------------- */
-
-    liveRoom
-      .remoteParticipants
-      .forEach(
-        participant => {
-
-          participant
-            .trackPublications
-            .forEach(
-              publication => {
-
-                if (
-                  publication.isSubscribed &&
-                  publication.track
-                ) {
-
-                  attachLiveTrack(
-                    publication.track,
-                    participant
-                  );
-
-                }
-
-              }
-            );
-
-        }
-      );
-
-
-    /* -----------------------------------------
-       Attach student local video
-    ----------------------------------------- */
-
-    setTimeout(() => {
-
-      attachLocalLiveVideo();
-
-    }, 100);
-
-
-  } catch (error) {
-
-    console.error(
-      "Join LiveKit error:",
-      error
-    );
-
-    alert(
-      error.message ||
-      "Unable to join live class."
-    );
-
-  }
-}
-
-
-/* =========================================================
-   STUDENT LIVE ROOM
 ========================================================= */
 
 function openStudentLiveRoom(
@@ -4844,7 +4144,7 @@ function openStudentLiveRoom(
           display:flex;
           align-items:center;
           justify-content:center;
-          background:#050b12;
+          background:#050a12;
           border-radius:16px;
           color:#9ca3af;
         "
@@ -4877,117 +4177,6 @@ function openStudentLiveRoom(
 
 /* =========================================================
    LEAVE LIVE
-========================================================= */
-
-async function leaveLiveClass(
-  liveClassId
-) {
-
-  try {
-
-    if (liveRoom) {
-
-      await liveRoom.disconnect();
-
-      liveRoom = null;
-
-    }
-
-  } catch (error) {
-
-    console.error(
-      "Disconnect error:",
-      error
-    );
-
-  }
-
-
-  /* -----------------------------------------
-     Stop preview
-  ----------------------------------------- */
-
-  if (livePreviewStream) {
-
-    livePreviewStream
-      .getTracks()
-      .forEach(track => track.stop());
-
-    livePreviewStream = null;
-
-  }
-
-
-  /* -----------------------------------------
-     Teacher ends Supabase live
-  ----------------------------------------- */
-
-  if (
-    state.role === "teacher" &&
-    liveClassId
-  ) {
-
-    const {
-      error
-    } =
-      await supabaseClient
-        .from("live_classes")
-        .update({
-          status: "ended"
-        })
-        .eq(
-          "id",
-          liveClassId
-        );
-
-    if (error) {
-
-      console.error(
-        "End live error:",
-        error
-      );
-
-    }
-
-  }
-
-
-  closeModal();
-
-  showToast(
-    "Live class ended."
-  );
-}
-
-
-/* =========================================================
-   GLOBAL FUNCTIONS
-========================================================= */
-
-window.openStartLiveModal =
-  openStartLiveModal;
-
-window.startLiveCamera =
-  startLiveCamera;
-
-window.startLiveClass =
-  startLiveClass;
-
-window.showStudentLiveClasses =
-  showStudentLiveClasses;
-
-window.joinLiveClass =
-  joinLiveClass;
-
-window.leaveLiveClass =
-  leaveLiveClass;
-
-window.toggleScreenShare =
-  toggleScreenShare;
-
-
-/* =========================================================
-   LESSONS
 ========================================================= */
 
 async function loadClassLessons(classId) {
@@ -5379,7 +4568,7 @@ async function openClassDetails(id) {
     ">
 
 
-         
+
 ${
   state.role === "student"
     ? `
@@ -8312,7 +7501,7 @@ async function renderTeacherNotes() {
           )
         )
       `)
-      
+
       .order(
         "created_at",
         {
@@ -8805,20 +7994,6 @@ window.openNote =
    QUIZ
 ========================================================= */
 
-function renderQuiz() {
-
-  renderSimple(
-    state.role === "teacher"
-      ? "Quiz Manager"
-      : "Quiz Center",
-
-    "QUIZ",
-
-    state.role === "teacher"
-      ? "Create quizzes for your students."
-      : "Practice your knowledge and track your results."
-  );
-}
 
 /* =========================================================
    PROGRESS
@@ -9007,7 +8182,7 @@ async function renderProgress() {
             font-weight:800;
             background:
               conic-gradient(
-                #00e5a8
+                #005fe5
                 ${overallProgress * 3.6}deg,
                 rgba(255,255,255,.08)
                 0deg
@@ -9022,7 +8197,7 @@ async function renderProgress() {
               display:flex;
               align-items:center;
               justify-content:center;
-              background:#07131f;
+              background:#07111f;
             ">
 
             ${overallProgress}%
@@ -9275,422 +8450,192 @@ async function renderProgress() {
 ========================================================= */
 
 async function renderChat() {
-
   const app = $("#content");
-
   if (!app || !state.user) return;
 
+  const targetRole = state.role === "teacher" ? "student" : "teacher";
+  const roleLabel = targetRole === "student" ? "Students" : "Teachers";
+  const emptyText = state.role === "teacher"
+    ? "Choose a student to start a conversation."
+    : "Choose a teacher to start a conversation.";
 
-  /* =======================================================
-     LOAD CHAT USERS
-  ======================================================= */
-
-  const targetRole =
-    state.role === "teacher"
-      ? "student"
-      : "teacher";
-
-
-  const {
-    data: chatUsers,
-    error
-  } = await supabaseClient
+  const { data: chatUsers, error } = await supabaseClient
     .from("profiles")
     .select("id, full_name, role")
     .eq("role", targetRole)
-    .order("full_name", {
-      ascending: true
-    });
-
+    .order("full_name", { ascending: true });
 
   if (error) {
-
     console.error(error);
-
     app.innerHTML = `
-      <section class="page-section">
-
-        <div class="page-header">
-
-          <div>
-
-            <div class="eyebrow">
-              MESSAGES
-            </div>
-
-            <h1>
-              Messages
-            </h1>
-
-            <p>
-              Chat with ${
-                state.role === "teacher"
-                  ? "your students."
-                  : "your teacher."
-              }
-            </p>
-
-          </div>
-
+      <section class="messenger-page">
+        <div class="messenger-error">
+          <div class="messenger-empty-mark">!</div>
+          <h2>Messages unavailable</h2>
+          <p>${escapeHtml(error.message)}</p>
         </div>
-
-
-        <div
-          class="card"
-          style="
-            margin-top:20px;
-            padding:30px;
-          "
-        >
-
-          ${escapeHtml(error.message)}
-
-        </div>
-
-      </section>
-    `;
-
+      </section>`;
     return;
   }
 
-
-  /* =======================================================
-     LABELS
-  ======================================================= */
-
-  const userLabel =
-    state.role === "teacher"
-      ? "Select Student"
-      : "Select Teacher";
-
-
-  const emptyText =
-    state.role === "teacher"
-      ? "Select a student to start chatting."
-      : "Select a teacher to start chatting.";
-
-
-  /* =======================================================
-     CHAT PAGE
-  ======================================================= */
+  const users = chatUsers || [];
+  const safeName = user => user.full_name || (targetRole === "student" ? "Student" : "Teacher");
+  const initials = name => (name || "U").trim().split(/\s+/).slice(0, 2).map(part => part[0] || "").join("").toUpperCase();
 
   app.innerHTML = `
-
-    <section class="page-section">
-
-
-      <div class="page-header">
-
+    <section class="messenger-page" aria-label="Messages">
+      <div class="messenger-topline">
         <div>
-
-          <div class="eyebrow">
-            MESSAGES
-          </div>
-
-          <h1>
-            Messages
-          </h1>
-
-          <p>
-            Chat with ${
-              state.role === "teacher"
-                ? "your students."
-                : "your teacher."
-            }
-          </p>
-
+          <div class="messenger-kicker">SMART ACADEMY / COMMUNICATION</div>
+          <h1>Messages</h1>
+          <p>Keep classroom conversations in one place.</p>
         </div>
-
+        <div class="messenger-secure-label"><span></span> Private conversations</div>
       </div>
 
-
-      <div
-        class="card"
-        style="
-          margin-top:20px;
-        "
-      >
-
-
-        <!-- SELECT USER -->
-
-        <label
-          style="
-            display:block;
-            margin-bottom:8px;
-            font-weight:600;
-          "
-        >
-
-          ${userLabel}
-
-        </label>
-
-
-        <select
-          id="chatUser"
-          style="
-            width:100%;
-            margin-bottom:20px;
-          "
-        >
-
-          <option value="">
-            ${userLabel}
-          </option>
-
-
-          ${
-            (chatUsers || [])
-              .map(
-                user => `
-
-                  <option
-                    value="${user.id}"
-                  >
-
-                    ${escapeHtml(
-                      user.full_name ||
-                      (
-                        state.role === "teacher"
-                          ? "Student"
-                          : "Teacher"
-                      )
-                    )}
-
-                  </option>
-
-                `
-              )
-              .join("")
-          }
-
-        </select>
-
-
-        <!-- MESSAGES -->
-
-        <div
-          id="chatMessages"
-          style="
-            min-height:300px;
-            max-height:400px;
-            overflow-y:auto;
-            padding:15px 0;
-          "
-        >
-
-          <div
-            style="
-              text-align:center;
-              opacity:.6;
-              padding:100px 20px;
-            "
-          >
-
-            ${emptyText}
-
+      <div class="messenger-window">
+        <aside class="messenger-contacts" aria-label="Conversation contacts">
+          <div class="messenger-contacts-head">
+            <div>
+              <span class="messenger-section-label">INBOX</span>
+              <h2>Chats <span>${users.length}</span></h2>
+            </div>
+            <div class="messenger-compose-mark" aria-hidden="true">✎</div>
           </div>
+          <label class="messenger-search">
+            <span aria-hidden="true">⌕</span>
+            <input id="messengerSearch" type="search" placeholder="Search ${roleLabel.toLowerCase()}" autocomplete="off" aria-label="Search contacts">
+            <kbd>/</kbd>
+          </label>
+          <div class="messenger-filter-row">
+            <span class="messenger-filter-active">All conversations</span>
+            <span class="messenger-count">${users.length} ${users.length === 1 ? "contact" : "contacts"}</span>
+          </div>
+          <div class="messenger-contact-list" id="messengerContactList">
+            ${users.length ? users.map(user => `
+              <button class="messenger-contact" type="button" data-user-id="${escapeHtml(user.id)}" data-search-name="${escapeHtml(safeName(user).toLowerCase())}">
+                <span class="messenger-avatar">${escapeHtml(initials(safeName(user)))}</span>
+                <span class="messenger-contact-copy">
+                  <span class="messenger-contact-line"><strong>${escapeHtml(safeName(user))}</strong><time> </time></span>
+                  <span class="messenger-contact-preview">${targetRole === "student" ? "Student account" : "Teacher account"}</span>
+                </span>
+                <span class="messenger-contact-arrow" aria-hidden="true">›</span>
+              </button>`).join("") : `
+              <div class="messenger-list-empty">
+                <span class="messenger-empty-mark">＋</span>
+                <strong>No ${roleLabel.toLowerCase()} found</strong>
+                <p>Contacts will appear here when available to your account.</p>
+              </div>`}
+          </div>
+          <div class="messenger-contacts-foot"><span class="messenger-online-dot"></span> Your account is connected</div>
+        </aside>
 
-        </div>
-
-
-        <!-- SEND MESSAGE -->
-
-        <form
-          id="chatForm"
-          style="
-            display:flex;
-            gap:10px;
-            border-top:1px solid rgba(255,255,255,.08);
-            padding-top:15px;
-          "
-        >
-
-          <input
-            id="chatInput"
-            type="text"
-            placeholder="Type a message..."
-            style="flex:1;"
-            autocomplete="off"
-            required
-            disabled
-          >
-
-
-          <button
-            type="submit"
-            disabled
-          >
-
-            Send
-
-          </button>
-
-
-        </form>
-
-
+        <section class="messenger-conversation" aria-label="Conversation">
+          <div class="messenger-empty-state" id="messengerEmptyState">
+            <div class="messenger-empty-art"><span class="messenger-art-back"></span><span class="messenger-art-front">✉</span></div>
+            <h2>Your conversations</h2>
+            <p>${escapeHtml(emptyText)}</p>
+            <span class="messenger-empty-hint">Select a contact from the list to view messages</span>
+          </div>
+          <div class="messenger-chat-panel hidden" id="messengerChatPanel">
+            <header class="messenger-chat-header">
+              <button class="messenger-back" id="messengerBack" type="button" aria-label="Back to contacts">‹</button>
+              <span class="messenger-avatar messenger-avatar-large" id="messengerAvatar">U</span>
+              <div class="messenger-chat-person"><strong id="messengerPersonName">Contact</strong><span id="messengerPersonRole">${roleLabel.slice(0, -1)} account</span></div>
+              <div class="messenger-chat-tools"><span class="messenger-private-pill"><span></span> Direct chat</span></div>
+            </header>
+            <div class="messenger-message-area" id="chatMessages" aria-live="polite">
+              <div class="messenger-loading">Loading conversation…</div>
+            </div>
+            <form class="messenger-composer" id="chatForm">
+              <input id="chatUser" type="hidden" value="">
+              <button class="messenger-attach" type="button" disabled aria-label="Attachments unavailable" title="Attachments are not enabled">＋</button>
+              <input id="chatInput" type="text" placeholder="Write a message…" autocomplete="off" maxlength="4000" required disabled aria-label="Write a message">
+              <span class="messenger-composer-divider"></span>
+              <button class="messenger-send" type="submit" disabled><span>Send</span><b aria-hidden="true">➤</b></button>
+            </form>
+            <div class="messenger-composer-note">Please keep conversations respectful and related to learning.</div>
+          </div>
+        </section>
       </div>
+    </section>`;
 
+  const userInput = $("#chatUser");
+  const input = $("#chatInput");
+  const form = $("#chatForm");
+  const sendButton = form?.querySelector(".messenger-send");
+  const contactList = $("#messengerContactList");
+  const search = $("#messengerSearch");
+  let activeUserId = "";
 
-    </section>
+  const selectContact = async userId => {
+    const user = users.find(item => item.id === userId);
+    if (!user) return;
+    activeUserId = userId;
+    userInput.value = userId;
+    $("#messengerPersonName").textContent = safeName(user);
+    $("#messengerPersonRole").textContent = `${user.role === "student" ? "Student" : "Teacher"} account`;
+    $("#messengerAvatar").textContent = initials(safeName(user));
+    $("#messengerEmptyState")?.classList.add("hidden");
+    $("#messengerChatPanel")?.classList.remove("hidden");
+    app.querySelector(".messenger-window")?.classList.add("mobile-chat-open");
+    document.querySelectorAll(".messenger-contact").forEach(button => {
+      button.classList.toggle("is-active", button.dataset.userId === userId);
+    });
+    input.disabled = false;
+    sendButton.disabled = false;
+    await loadChatMessages(userId);
+    input.focus();
+  };
 
-  `;
+  contactList?.addEventListener("click", event => {
+    const button = event.target.closest(".messenger-contact");
+    if (button) selectContact(button.dataset.userId);
+  });
 
-
-  /* =======================================================
-     ELEMENTS
-  ======================================================= */
-
-  const userSelect =
-    $("#chatUser");
-
-  const input =
-    $("#chatInput");
-
-  const form =
-    $("#chatForm");
-
-  const sendButton =
-    form.querySelector("button");
-
-
-  /* =======================================================
-     SELECT USER
-  ======================================================= */
-
-  userSelect.addEventListener(
-    "change",
-    async () => {
-
-      const userId =
-        userSelect.value;
-
-
-      if (!userId) {
-
-        input.disabled = true;
-
-        sendButton.disabled = true;
-
-        $("#chatMessages").innerHTML = `
-
-          <div
-            style="
-              text-align:center;
-              opacity:.6;
-              padding:100px 20px;
-            "
-          >
-
-            ${emptyText}
-
-          </div>
-
-        `;
-
-        return;
-      }
-
-
-      input.disabled = false;
-
-      sendButton.disabled = false;
-
-
-      await loadChatMessages(
-        userId
-      );
-
+  search?.addEventListener("input", () => {
+    const query = search.value.trim().toLowerCase();
+    let visible = 0;
+    contactList.querySelectorAll(".messenger-contact").forEach(button => {
+      const match = button.dataset.searchName.includes(query);
+      button.hidden = !match;
+      if (match) visible++;
+    });
+    const old = contactList.querySelector(".messenger-no-results");
+    if (old) old.remove();
+    if (!visible && users.length) {
+      contactList.insertAdjacentHTML("beforeend", `<div class="messenger-no-results">No matching contacts</div>`);
     }
-  );
+  });
 
+  $("#messengerBack")?.addEventListener("click", () => {
+    $("#messengerChatPanel")?.classList.add("hidden");
+    $("#messengerEmptyState")?.classList.remove("hidden");
+    app.querySelector(".messenger-window")?.classList.remove("mobile-chat-open");
+    document.querySelectorAll(".messenger-contact").forEach(button => button.classList.remove("is-active"));
+  });
 
-  /* =======================================================
-     SEND MESSAGE
-  ======================================================= */
-
-  form.addEventListener(
-    "submit",
-    async (event) => {
-
-      event.preventDefault();
-
-
-      const userId =
-        userSelect.value;
-
-
-      const text =
-        input.value.trim();
-
-
-      if (!userId) {
-
-        showToast(
-          state.role === "teacher"
-            ? "Please select a student."
-            : "Please select a teacher."
-        );
-
-        return;
-      }
-
-
-      if (!text) return;
-
-
-      sendButton.disabled = true;
-
-
-      const {
-        error
-      } = await supabaseClient
-        .from("chat_messages")
-        .insert({
-
-          sender_id:
-            state.user.id,
-
-          receiver_id:
-            userId,
-
-          message:
-            text
-
-        });
-
-
-      if (error) {
-
-        console.error(error);
-
-        showToast(
-          error.message
-        );
-
-        sendButton.disabled = false;
-
-        return;
-      }
-
-
-      input.value = "";
-
-
-      await loadChatMessages(
-        userId
-      );
-
-
+  form?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const message = input.value.trim();
+    if (!activeUserId || !message || !state.user) return;
+    sendButton.disabled = true;
+    const { error: sendError } = await supabaseClient.from("chat_messages").insert({
+      sender_id: state.user.id,
+      receiver_id: activeUserId,
+      message
+    });
+    if (sendError) {
+      console.error(sendError);
+      showToast(sendError.message);
       sendButton.disabled = false;
-
-      input.focus();
-
+      return;
     }
-  );
-
+    input.value = "";
+    await loadChatMessages(activeUserId);
+    sendButton.disabled = false;
+    input.focus();
+  });
 }
 
 
@@ -9698,152 +8643,57 @@ async function renderChat() {
    LOAD CHAT MESSAGES
 ========================================================= */
 
-async function loadChatMessages(
-  userId
-) {
+async function loadChatMessages(userId) {
+  const box = $("#chatMessages");
+  if (!box || !state.user || !userId) return;
+  const myId = state.user.id;
+  box.innerHTML = `<div class="messenger-loading">Loading conversation…</div>`;
 
-  const box =
-    $("#chatMessages");
-
-
-  if (
-    !box ||
-    !state.user ||
-    !userId
-  ) {
-
-    return;
-
-  }
-
-
-  const myId =
-    state.user.id;
-
-
-  const {
-    data,
-    error
-  } = await supabaseClient
+  const { data, error } = await supabaseClient
     .from("chat_messages")
     .select("*")
-    .or(
-      `and(sender_id.eq.${myId},receiver_id.eq.${userId}),and(sender_id.eq.${userId},receiver_id.eq.${myId})`
-    )
-    .order(
-      "created_at",
-      {
-        ascending: true
-      }
-    );
-
+    .or(`and(sender_id.eq.${myId},receiver_id.eq.${userId}),and(sender_id.eq.${userId},receiver_id.eq.${myId})`)
+    .order("created_at", { ascending: true });
 
   if (error) {
-
     console.error(error);
-
-    box.innerHTML = `
-
-      <div
-        style="
-          padding:40px;
-          text-align:center;
-        "
-      >
-
-        ${escapeHtml(error.message)}
-
-      </div>
-
-    `;
-
+    box.innerHTML = `<div class="messenger-load-error">${escapeHtml(error.message)}</div>`;
     return;
   }
 
-
-  if (
-    !data ||
-    data.length === 0
-  ) {
-
+  if (!data || data.length === 0) {
     box.innerHTML = `
-
-      <div
-        style="
-          text-align:center;
-          opacity:.6;
-          padding:100px 20px;
-        "
-      >
-
-        No messages yet 👋
-
-      </div>
-
-    `;
-
+      <div class="messenger-first-message">
+        <span>✦</span>
+        <strong>This is the beginning of your conversation</strong>
+        <p>Send a message to get things started.</p>
+      </div>`;
     return;
   }
 
-
-  box.innerHTML =
-    data
-      .map(
-        item => {
-
-          const mine =
-            item.sender_id === myId;
-
-
-          return `
-
-            <div
-              style="
-                display:flex;
-                justify-content:
-                  ${
-                    mine
-                      ? "flex-end"
-                      : "flex-start"
-                  };
-                margin-bottom:12px;
-              "
-            >
-
-              <div
-                style="
-                  max-width:75%;
-                  padding:12px 16px;
-                  border-radius:18px;
-                  background:
-                    ${
-                      mine
-                        ? "linear-gradient(135deg,#00d084,#00b7ff)"
-                        : "rgba(255,255,255,.1)"
-                    };
-                  color:#fff;
-                "
-              >
-
-                ${escapeHtml(
-                  item.message
-                )}
-
-              </div>
-
-            </div>
-
-          `;
-
-        }
-      )
-      .join("");
-
-
-  box.scrollTop =
-    box.scrollHeight;
-
+  let previousDay = "";
+  box.innerHTML = data.map(item => {
+    const mine = item.sender_id === myId;
+    const date = item.created_at ? new Date(item.created_at) : null;
+    const validDate = date && !Number.isNaN(date.getTime());
+    const dayKey = validDate ? date.toLocaleDateString() : "";
+    const time = validDate ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+    let dayDivider = "";
+    if (dayKey && dayKey !== previousDay) {
+      previousDay = dayKey;
+      dayDivider = `<div class="messenger-day-divider"><span>${escapeHtml(date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" }))}</span></div>`;
+    }
+    return `${dayDivider}
+      <div class="messenger-message-row ${mine ? "is-mine" : "is-theirs"}">
+        <div class="messenger-bubble">
+          <p>${escapeHtml(item.message || "")}</p>
+          <time>${escapeHtml(time)}</time>
+        </div>
+      </div>`;
+  }).join("");
+  box.scrollTop = box.scrollHeight;
 }
+
 
 /* =========================================================
    NOTIFICATIONS
@@ -10002,7 +8852,7 @@ async function renderProfile() {
             justify-content:center;
             font-size:36px;
             font-weight:800;
-            background:linear-gradient(135deg,#10b981,#06b6d4);
+            background:linear-gradient(135deg,#1056b9,#065cd4);
             color:white;
             margin-bottom:15px;
           "
@@ -10613,6 +9463,14 @@ function renderSettings() {
       </div>
 
 
+      <!-- V17 INTRO -->
+      <div class="card" style="margin-top:20px;">
+        <h3>Smart Academy experience</h3>
+        <p style="opacity:.65;margin-bottom:16px;">Replay the cinematic opening sequence.</p>
+        <button id="replayV17Intro" type="button" class="secondary-btn" onclick="replayV17Intro()">Replay Intro</button>
+        <p style="opacity:.55;font-size:11px;margin-top:12px;">VULORA AI is an independent AI technology provider.</p>
+      </div>
+
       <!-- SECURITY -->
 
       <div
@@ -10689,29 +9547,32 @@ function renderSettings() {
   const themeToggle =
     $("#themeToggle");
 
+  if (themeToggle) {
+    const isLight =
+      document.documentElement.dataset.theme === "light";
 
-  themeToggle.addEventListener(
+    themeToggle.textContent =
+      isLight ? "Switch to Dark Mode" : "Switch to Light Mode";
+    themeToggle.setAttribute("aria-pressed", String(isLight));
+  }
+
+  themeToggle?.addEventListener(
     "click",
     () => {
+      const currentTheme =
+        document.documentElement.dataset.theme || "dark";
 
-      document.body.classList.toggle(
-        "light-mode"
+      const nextTheme =
+        currentTheme === "dark" ? "light" : "dark";
+
+      applySmartTheme(nextTheme);
+
+      themeToggle.textContent =
+        nextTheme === "light" ? "Switch to Dark Mode" : "Switch to Light Mode";
+      themeToggle.setAttribute(
+        "aria-pressed",
+        String(nextTheme === "light")
       );
-
-
-      const light =
-        document.body.classList.contains(
-          "light-mode"
-        );
-
-
-      localStorage.setItem(
-        "smart_theme",
-        light
-          ? "light"
-          : "dark"
-      );
-
     }
   );
 
@@ -11333,6 +10194,171 @@ async function linkChild(
 
 
 /* =========================================================
+   V15 — CORE ACADEMIC MODULES
+   Requires the V15 database migration in this project.
+========================================================= */
+
+const V15_TABLES = {
+  calendar: "calendar_events",
+  attendance: "attendance_records",
+  grades: "grade_records",
+  resources: "learning_resources",
+  tasks: "study_tasks"
+};
+
+function v15Date(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
+function v15Today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+
+function v15ClassOptions() {
+  return (state.classes || []).map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title || "Class")}</option>`).join("");
+}
+
+async function v15LoadClasses() {
+  try {
+    state.classes = state.role === "teacher" ? await loadTeacherClasses() : await loadStudentClasses();
+  } catch (error) {
+    console.warn("V15 class list unavailable:", error);
+    state.classes = [];
+  }
+  return state.classes || [];
+}
+
+function v15PageHead(eyebrow, title, description, action="") {
+  return `<div class="page-head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${description}</p></div>${action}</div>`;
+}
+
+function v15Empty(title, detail) {
+  return `<div class="empty"><h3>${title}</h3><p>${detail}</p></div>`;
+}
+
+async function v15Fetch(table, query) {
+  const { data, error } = await query;
+  if (error) {
+    console.error(`${table} query failed:`, error);
+    throw error;
+  }
+  return data || [];
+}
+
+/* 1. CALENDAR */
+async function renderCalendar() {
+  const canCreate = ["teacher", "student", "parent"].includes(state.role);
+  const action = canCreate ? `<button class="primary-btn" onclick="openCalendarEventModal()">+ Add event</button>` : "";
+  $("#content").innerHTML = v15PageHead("ACADEMIC ORGANISER", "Calendar & Timetable", "Keep classes, assessments and important dates in one place.", action) + `<div class="v15-stats-grid"><div class="panel"><small>YOUR EVENTS</small><h2 id="calendarCount">—</h2></div><div class="panel"><small>UPCOMING</small><h2 id="calendarUpcoming">—</h2></div></div><div class="panel"><div class="v15-panel-head"><h2>Upcoming schedule</h2><button class="secondary-btn" onclick="renderCalendar()">Refresh</button></div><div id="calendarList">Loading schedule…</div></div>`;
+  try {
+    const rows = await v15Fetch(V15_TABLES.calendar, supabaseClient.from(V15_TABLES.calendar).select("*").eq("user_id", state.user.id).order("starts_at", {ascending:true}).limit(100));
+    const now = Date.now();
+    $("#calendarCount").textContent = rows.length;
+    $("#calendarUpcoming").textContent = rows.filter(x => new Date(x.starts_at).getTime() >= now).length;
+    $("#calendarList").innerHTML = rows.length ? rows.map(x => `<article class="v15-record"><div class="v15-record-date">${escapeHtml(new Date(x.starts_at).toLocaleDateString(undefined,{month:"short",day:"numeric"}))}</div><div class="v15-record-main"><strong>${escapeHtml(x.title)}</strong><p>${escapeHtml(x.event_type || "Event")} · ${escapeHtml(v15Date(x.starts_at))}</p>${x.description ? `<small>${escapeHtml(x.description)}</small>` : ""}</div><button class="icon-btn" title="Delete event" onclick="deleteV15Record('calendar_events','${x.id}')">×</button></article>`).join("") : v15Empty("Your calendar is clear", "Add a class session, assessment or reminder to get started.");
+  } catch (e) { $("#calendarList").innerHTML = v15Empty("Calendar database not ready", "Run the V15-Supabase-Migration.sql file in Supabase SQL Editor, then refresh."); }
+}
+
+function openCalendarEventModal() {
+  openModal(`<div class="modal-head"><h2>Add calendar event</h2></div><form onsubmit="saveCalendarEvent(event)" class="v15-form"><label>Event title<input id="v15EventTitle" required maxlength="120" placeholder="e.g. Mathematics revision"></label><div class="v15-form-row"><label>Type<select id="v15EventType"><option value="class">Class</option><option value="assessment">Assessment</option><option value="study">Study session</option><option value="reminder">Reminder</option><option value="other">Other</option></select></label><label>Date & time<input id="v15EventStart" type="datetime-local" required></label></div><label>Description<textarea id="v15EventDescription" rows="3" maxlength="500" placeholder="Optional details"></textarea></label><button class="primary-btn" type="submit">Save event</button></form>`);
+}
+async function saveCalendarEvent(event) {
+  event.preventDefault();
+  const payload = { user_id: state.user.id, title: $("#v15EventTitle").value.trim(), event_type: $("#v15EventType").value, starts_at: new Date($("#v15EventStart").value).toISOString(), description: $("#v15EventDescription").value.trim() || null };
+  const { error } = await supabaseClient.from(V15_TABLES.calendar).insert(payload);
+  if (error) return showToast(`Could not save event: ${error.message}`);
+  closeModal(); showToast("Calendar event saved"); await renderCalendar();
+}
+
+/* 2. ATTENDANCE */
+async function renderAttendance() {
+  await v15LoadClasses();
+  const teacher = state.role === "teacher";
+  $("#content").innerHTML = v15PageHead("CLASS MANAGEMENT", "Attendance", teacher ? "Record and review attendance for your classes." : "Review your attendance history and check in to a class.") + `<div class="panel"><div class="v15-panel-head"><h2>${teacher ? "Record attendance" : "Class check-in"}</h2></div><form class="v15-form" onsubmit="saveV15Attendance(event)"><div class="v15-form-row"><label>Class<select id="v15AttendanceClass" required>${v15ClassOptions()}</select></label><label>Date<input id="v15AttendanceDate" type="date" value="${v15Today()}" required></label></div>${teacher ? `<label>Student user ID<input id="v15AttendanceStudent" required placeholder="Paste student's Supabase user ID"></label>` : ""}<label>Status<select id="v15AttendanceStatus"><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select></label><button class="primary-btn" type="submit">${teacher ? "Save attendance" : "Submit attendance"}</button></form></div><div class="panel"><div class="v15-panel-head"><h2>Attendance history</h2><button class="secondary-btn" onclick="renderAttendance()">Refresh</button></div><div id="attendanceList">Loading records…</div></div>`;
+  if (!state.classes.length) $("#attendanceList").innerHTML = v15Empty("No classes found", "Join a class or create one before recording attendance.");
+  try {
+    const q = supabaseClient.from(V15_TABLES.attendance).select("*").order("attendance_date", {ascending:false}).limit(100);
+    const rows = await v15Fetch(V15_TABLES.attendance, teacher ? q.eq("teacher_id",state.user.id) : q.eq("student_id",state.user.id));
+    $("#attendanceList").innerHTML = rows.length ? rows.map(r => `<article class="v15-record"><div class="v15-record-main"><strong>${escapeHtml(r.attendance_date)}</strong><p>Student: ${escapeHtml(r.student_id)}</p></div><span class="v15-status ${escapeHtml(r.status)}">${escapeHtml(r.status)}</span></article>`).join("") : v15Empty("No attendance records", "Records will appear here after attendance is submitted.");
+  } catch (e) { $("#attendanceList").innerHTML = v15Empty("Attendance database not ready", "Run the V15 Supabase migration to enable attendance records."); }
+}
+async function saveV15Attendance(event) {
+  event.preventDefault();
+  const teacher = state.role === "teacher";
+  const payload = { class_id: $("#v15AttendanceClass").value, student_id: teacher ? $("#v15AttendanceStudent").value.trim() : state.user.id, teacher_id: teacher ? state.user.id : null, attendance_date: $("#v15AttendanceDate").value, status: $("#v15AttendanceStatus").value };
+  const { error } = await supabaseClient.from(V15_TABLES.attendance).upsert(payload,{onConflict:"class_id,student_id,attendance_date"});
+  if (error) return showToast(`Attendance not saved: ${error.message}`);
+  showToast("Attendance saved"); await renderAttendance();
+}
+
+/* 3. GRADEBOOK */
+async function renderGrades() {
+  await v15LoadClasses();
+  const teacher = state.role === "teacher";
+  $("#content").innerHTML = v15PageHead("ACADEMIC PERFORMANCE", "Gradebook", teacher ? "Record assessment scores and monitor class results." : "View your assessment results and academic feedback.") + (teacher ? `<div class="panel"><h2>Add assessment result</h2><form class="v15-form" onsubmit="saveV15Grade(event)"><div class="v15-form-row"><label>Class<select id="v15GradeClass" required>${v15ClassOptions()}</select></label><label>Student user ID<input id="v15GradeStudent" required placeholder="Student's Supabase user ID"></label></div><label>Assessment title<input id="v15GradeTitle" required maxlength="120" placeholder="e.g. Chapter 3 Test"></label><div class="v15-form-row"><label>Score<input id="v15GradeScore" type="number" min="0" step="0.01" required></label><label>Maximum score<input id="v15GradeMax" type="number" min="0.01" step="0.01" value="100" required></label></div><button class="primary-btn" type="submit">Save result</button></form></div>` : "") + `<div class="panel"><div class="v15-panel-head"><h2>${teacher ? "Recorded results" : "My results"}</h2><button class="secondary-btn" onclick="renderGrades()">Refresh</button></div><div id="gradeList">Loading results…</div></div>`;
+  try {
+    const q = supabaseClient.from(V15_TABLES.grades).select("*").order("graded_at",{ascending:false}).limit(150);
+    const rows = await v15Fetch(V15_TABLES.grades, teacher ? q.eq("teacher_id",state.user.id) : q.eq("student_id",state.user.id));
+    $("#gradeList").innerHTML = rows.length ? `<div class="v15-table-wrap"><table class="v15-table"><thead><tr><th>Assessment</th><th>Score</th><th>Percentage</th><th>Date</th></tr></thead><tbody>${rows.map(r=>{const pct=Number(r.max_score)>0?Math.round(Number(r.score)/Number(r.max_score)*100):0;return `<tr><td>${escapeHtml(r.title)}</td><td>${Number(r.score)} / ${Number(r.max_score)}</td><td><strong>${pct}%</strong></td><td>${escapeHtml(v15Date(r.graded_at))}</td></tr>`}).join("")}</tbody></table></div>` : v15Empty("No results yet", "Assessment results will appear here once recorded.");
+  } catch(e) { $("#gradeList").innerHTML = v15Empty("Gradebook database not ready", "Run the V15 Supabase migration to enable the gradebook."); }
+}
+async function saveV15Grade(event) {
+  event.preventDefault();
+  const score=Number($("#v15GradeScore").value), max=Number($("#v15GradeMax").value);
+  if (score<0 || max<=0 || score>max) return showToast("Check the score and maximum score values.");
+  const payload={class_id:$("#v15GradeClass").value,student_id:$("#v15GradeStudent").value.trim(),teacher_id:state.user.id,title:$("#v15GradeTitle").value.trim(),score,max_score:max,graded_at:new Date().toISOString()};
+  const {error}=await supabaseClient.from(V15_TABLES.grades).insert(payload);
+  if(error)return showToast(`Result not saved: ${error.message}`);
+  showToast("Assessment result saved");await renderGrades();
+}
+
+/* 4. RESOURCE LIBRARY */
+async function renderResources() {
+  await v15LoadClasses();
+  const teacher=state.role==="teacher";
+  $("#content").innerHTML=v15PageHead("LEARNING MATERIALS","Resource Library","Keep useful links, worksheets and revision resources organised.",`<button class="primary-btn" onclick="openV15ResourceModal()">+ Add resource</button>`)+`<div class="panel"><div class="v15-panel-head"><h2>Learning resources</h2><button class="secondary-btn" onclick="renderResources()">Refresh</button></div><div id="resourceList">Loading resources…</div></div>`;
+  try{
+    const q=supabaseClient.from(V15_TABLES.resources).select("*").order("created_at",{ascending:false}).limit(100);
+    const rows=await v15Fetch(V15_TABLES.resources,q);
+    $("#resourceList").innerHTML=rows.length?rows.map(r=>`<article class="v15-record"><div class="v15-record-icon">${r.resource_type==="video"?"▶":r.resource_type==="document"?"▤":"↗"}</div><div class="v15-record-main"><strong>${escapeHtml(r.title)}</strong><p>${escapeHtml(r.resource_type||"link")}${r.description?" · "+escapeHtml(r.description):""}</p><a href="${escapeHtml(r.resource_url)}" target="_blank" rel="noopener noreferrer">Open resource ↗</a></div>${r.owner_id===state.user.id?`<button class="icon-btn" onclick="deleteV15Record('learning_resources','${r.id}')">×</button>`:""}</article>`).join(""):v15Empty("No resources shared yet","Add a trusted link to a worksheet, video or study document.");
+  }catch(e){$("#resourceList").innerHTML=v15Empty("Resource library database not ready","Run the V15 Supabase migration. Visibility depends on class membership and database policies.");}
+}
+function openV15ResourceModal(){openModal(`<div class="modal-head"><h2>Add learning resource</h2></div><form class="v15-form" onsubmit="saveV15Resource(event)"><label>Title<input id="v15ResourceTitle" maxlength="140" required></label><div class="v15-form-row"><label>Type<select id="v15ResourceType"><option value="link">Website link</option><option value="document">Document</option><option value="video">Video</option><option value="worksheet">Worksheet</option></select></label><label>Class (optional)<select id="v15ResourceClass"><option value="">Personal resource</option>${v15ClassOptions()}</select></label></div><label>Resource URL<input id="v15ResourceUrl" type="url" placeholder="https://…" required></label><label>Description<textarea id="v15ResourceDescription" rows="3" maxlength="500"></textarea></label><button class="primary-btn" type="submit">Save resource</button></form>`)}
+async function saveV15Resource(event){event.preventDefault();const url=$("#v15ResourceUrl").value.trim();if(!/^https:\/\//i.test(url))return showToast("Please use a secure https:// link.");const payload={owner_id:state.user.id,class_id:$("#v15ResourceClass").value||null,title:$("#v15ResourceTitle").value.trim(),resource_type:$("#v15ResourceType").value,resource_url:url,description:$("#v15ResourceDescription").value.trim()||null};const{error}=await supabaseClient.from(V15_TABLES.resources).insert(payload);if(error)return showToast(`Resource not saved: ${error.message}`);closeModal();showToast("Resource added");await renderResources()}
+
+/* 5. STUDY PLANNER */
+async function renderPlanner(){
+  $("#content").innerHTML=v15PageHead("PERSONAL PRODUCTIVITY","Study Planner","Break your learning goals into manageable tasks.",`<button class="primary-btn" onclick="openV15TaskModal()">+ Add task</button>`)+`<div class="v15-stats-grid"><div class="panel"><small>TOTAL TASKS</small><h2 id="taskTotal">—</h2></div><div class="panel"><small>COMPLETED</small><h2 id="taskDone">—</h2></div><div class="panel"><small>OPEN</small><h2 id="taskOpen">—</h2></div></div><div class="panel"><div class="v15-panel-head"><h2>My study tasks</h2><button class="secondary-btn" onclick="renderPlanner()">Refresh</button></div><div id="taskList">Loading tasks…</div></div>`;
+  try{const rows=await v15Fetch(V15_TABLES.tasks,supabaseClient.from(V15_TABLES.tasks).select("*").eq("user_id",state.user.id).order("due_at",{ascending:true}).limit(150));const done=rows.filter(x=>x.is_completed).length;$("#taskTotal").textContent=rows.length;$("#taskDone").textContent=done;$("#taskOpen").textContent=rows.length-done;$("#taskList").innerHTML=rows.length?rows.map(t=>`<article class="v15-record ${t.is_completed?"is-complete":""}"><input type="checkbox" aria-label="Mark task complete" ${t.is_completed?"checked":""} onchange="toggleV15Task('${t.id}',this.checked)"><div class="v15-record-main"><strong>${escapeHtml(t.title)}</strong><p>${t.due_at?"Due "+escapeHtml(v15Date(t.due_at)):"No due date"}${t.description?" · "+escapeHtml(t.description):""}</p></div><button class="icon-btn" onclick="deleteV15Record('study_tasks','${t.id}')">×</button></article>`).join(""):v15Empty("No study tasks yet","Add your first study task and set a target date.");}catch(e){$("#taskList").innerHTML=v15Empty("Study planner database not ready","Run the V15 Supabase migration to enable tasks.")}
+}
+function openV15TaskModal(){openModal(`<div class="modal-head"><h2>Create study task</h2></div><form class="v15-form" onsubmit="saveV15Task(event)"><label>Task title<input id="v15TaskTitle" maxlength="140" required placeholder="e.g. Revise Algebra"></label><label>Due date (optional)<input id="v15TaskDue" type="datetime-local"></label><label>Notes<textarea id="v15TaskDescription" rows="3" maxlength="500"></textarea></label><button class="primary-btn" type="submit">Create task</button></form>`)}
+async function saveV15Task(event){event.preventDefault();const raw=$("#v15TaskDue").value;const payload={user_id:state.user.id,title:$("#v15TaskTitle").value.trim(),description:$("#v15TaskDescription").value.trim()||null,due_at:raw?new Date(raw).toISOString():null};const{error}=await supabaseClient.from(V15_TABLES.tasks).insert(payload);if(error)return showToast(`Task not saved: ${error.message}`);closeModal();showToast("Study task created");await renderPlanner()}
+async function toggleV15Task(id,checked){const{error}=await supabaseClient.from(V15_TABLES.tasks).update({is_completed:checked}).eq("id",id).eq("user_id",state.user.id);if(error){showToast(`Could not update task: ${error.message}`);return}await renderPlanner()}
+
+/* 6. REPORTS */
+async function renderReports(){
+  await v15LoadClasses();
+  $("#content").innerHTML=v15PageHead("ACADEMIC INSIGHTS","Reports & Analytics","A summary of activity and academic records available to your account.")+`<div class="v15-stats-grid"><div class="panel"><small>CLASSES</small><h2 id="reportClasses">—</h2></div><div class="panel"><small>ATTENDANCE RECORDS</small><h2 id="reportAttendance">—</h2></div><div class="panel"><small>ASSESSMENTS</small><h2 id="reportGrades">—</h2></div><div class="panel"><small>STUDY TASKS</small><h2 id="reportTasks">—</h2></div></div><div class="panel"><h2>Report notes</h2><p class="v15-muted">Figures are based on records visible to your signed-in account and current Supabase Row Level Security policies. They are not an official transcript.</p><button class="secondary-btn" onclick="renderReports()">Refresh report</button></div>`;
+  const queries=[supabaseClient.from("class_members").select("id",{count:"exact",head:true}).eq("student_id",state.user.id),supabaseClient.from(V15_TABLES.attendance).select("id",{count:"exact",head:true}).eq(state.role==="teacher"?"teacher_id":"student_id",state.user.id),supabaseClient.from(V15_TABLES.grades).select("id",{count:"exact",head:true}).eq(state.role==="teacher"?"teacher_id":"student_id",state.user.id),supabaseClient.from(V15_TABLES.tasks).select("id",{count:"exact",head:true}).eq("user_id",state.user.id)];
+  const results=await Promise.all(queries.map(q=>q));
+  $("#reportClasses").textContent=state.role==="teacher"?(state.classes?.length||"—"):results[0].count??"—";
+  $("#reportAttendance").textContent=results[1].error?"—":results[1].count??0;
+  $("#reportGrades").textContent=results[2].error?"—":results[2].count??0;
+  $("#reportTasks").textContent=results[3].error?"—":results[3].count??0;
+}
+
+async function deleteV15Record(table,id){
+  const ownerColumn=table==="calendar_events"||table==="study_tasks"?"user_id":table==="learning_resources"?"owner_id":null;
+  if(!ownerColumn)return showToast("This record can only be changed by its authorised owner.");
+  const{error}=await supabaseClient.from(table).delete().eq("id",id).eq(ownerColumn,state.user.id);
+  if(error)return showToast(`Delete failed: ${error.message}`);
+  showToast("Record deleted");await renderPage();
+}
+
+/* =========================================================
    PAGE ROUTER
 ========================================================= */
 
@@ -11376,6 +10402,12 @@ async function renderPage() {
     case "classes":
 
       await renderClasses();
+
+      break;
+
+    case "live-classroom":
+
+      await renderV19LiveClassroom();
 
       break;
 
@@ -11472,6 +10504,56 @@ async function renderPage() {
     /* =========================
        NOTIFICATIONS
     ========================= */
+
+    case "calendar":
+      await renderCalendar();
+      break;
+
+    case "attendance":
+      await renderAttendance();
+      break;
+
+    case "grades":
+      await renderGrades();
+      break;
+
+    case "resources":
+      await renderResources();
+      break;
+
+    case "planner":
+      await renderPlanner();
+      break;
+
+    case "learning-path":
+      await renderLearningPath();
+      break;
+
+    case "flashcards":
+      await renderFlashcards();
+      break;
+
+    case "bookmarks":
+      await renderV18Bookmarks();
+      break;
+
+    case "exam-center":
+      await renderV18ExamCenter();
+      break;
+
+    case "reports":
+      await renderReports();
+      break;
+
+    case "console":
+
+      if (typeof window.renderSmartAcademyConsole === "function") {
+        window.renderSmartAcademyConsole();
+      } else {
+        renderSimple("Console unavailable", "CONSOLE", "The Console module did not load. Refresh the page and check the browser console.");
+      }
+
+      break;
 
     case "notifications":
 
@@ -11766,17 +10848,12 @@ $("#signupForm")
         $("#signupPassword")
           ?.value;
 
-      const role =
-        $("#signupRole")
-          ?.value;
-
+      // Public registrations always begin with the student role.
+      // Privileged roles must be granted through a trusted admin workflow.
       if (
         !full_name ||
         !email ||
-        !password ||
-        !VALID_ROLES.includes(
-          role
-        )
+        !password
       ) {
 
         $("#authMessage").textContent =
@@ -11784,6 +10861,8 @@ $("#signupForm")
 
         return;
       }
+
+      const role = "student";
 
       const {
         data,
@@ -11916,3 +10995,815 @@ supabaseClient.auth
 ========================================================= */
 
 startApp();
+
+
+/* =========================================================
+   SMART ACADEMY V17 — FUTURE LEARNING MODULES
+   New personal learning records are protected by RLS.
+========================================================= */
+const V17_TABLES = { flashcards: "study_flashcards", paths: "learning_path_items" };
+
+function runV17Intro() {
+  const splash = document.getElementById("splash");
+  if (!splash) return Promise.resolve();
+  let seen = false;
+  try { seen = sessionStorage.getItem("sa-v17-intro-seen") === "1"; } catch (_) {}
+  if (seen) { splash.classList.add("hidden"); return Promise.resolve(); }
+  splash.classList.remove("hidden");
+  return new Promise(resolve => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      splash.classList.add("intro-finished");
+      window.setTimeout(() => splash.classList.add("hidden"), 260);
+      try { sessionStorage.setItem("sa-v17-intro-seen", "1"); } catch (_) {}
+      resolve();
+    };
+    const timer = window.setTimeout(finish, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 250 : 3400);
+    document.getElementById("skipIntro")?.addEventListener("click", finish, { once: true });
+  });
+}
+
+async function renderLearningPath() {
+  const app = $("#content");
+  if (!app || !state.user) return;
+  app.innerHTML = `<div class="v17-page-head"><div><div class="eyebrow">YOUR LEARNING JOURNEY</div><h1>Learning Path</h1><p>Build a clear path, one topic at a time.</p></div><button class="primary-btn" onclick="openLearningPathItem()">＋ Add topic</button></div><div id="v17PathList" class="v17-path-list"><div class="panel v15-muted">Loading your learning path…</div></div>`;
+  const { data, error } = await supabaseClient.from(V17_TABLES.paths).select("id,title,subject,notes,is_completed,created_at").eq("user_id", state.user.id).order("created_at", { ascending: true });
+  const target = $("#v17PathList");
+  if (!target) return;
+  if (error) { target.innerHTML = `<div class="panel"><h3>Learning path setup required</h3><p class="v15-muted">${escapeHtml(error.message)}. Run the V17 Supabase migration, then refresh.</p></div>`; return; }
+  const rows = data || [];
+  const done = rows.filter(x => x.is_completed).length;
+  target.innerHTML = `<div class="v17-progress-panel panel"><div><span class="eyebrow">YOUR PROGRESS</span><h2>${done} of ${rows.length} topics completed</h2></div><div class="v17-progress-track"><span style="width:${rows.length ? Math.round(done/rows.length*100) : 0}%"></span></div></div>` + (rows.length ? rows.map((item, i) => `<article class="v17-path-item ${item.is_completed ? "is-done" : ""}"><button class="v17-check" aria-label="Toggle ${escapeHtml(item.title)}" onclick="toggleLearningPathItem('${item.id}',${!item.is_completed})">${item.is_completed ? "✓" : i+1}</button><div class="v17-path-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.subject || "General")}</small>${item.notes ? `<p>${escapeHtml(item.notes)}</p>` : ""}</div><button class="v17-delete" onclick="deleteLearningPathItem('${item.id}')" aria-label="Delete topic">×</button></article>`).join("") : `<div class="panel v17-empty"><div class="v17-empty-icon">⌁</div><h3>Your path starts here</h3><p>Add your first subject topic. Your completion progress will be calculated from your saved topics.</p></div>`);
+}
+
+function openLearningPathItem() {
+  openModal(`<div class="modal-head"><h2>Add learning topic</h2></div><form class="v15-form" onsubmit="saveLearningPathItem(event)"><label>Topic title<input id="v17PathTitle" maxlength="120" required placeholder="e.g. Linear equations"></label><label>Subject<input id="v17PathSubject" maxlength="80" placeholder="e.g. Mathematics"></label><label>Notes<textarea id="v17PathNotes" maxlength="500" rows="3" placeholder="What do you want to learn?"></textarea></label><button class="primary-btn" type="submit">Save topic</button></form>`);
+}
+async function saveLearningPathItem(event) {
+  event.preventDefault();
+  const payload = { user_id: state.user.id, title: $("#v17PathTitle").value.trim(), subject: $("#v17PathSubject").value.trim() || null, notes: $("#v17PathNotes").value.trim() || null };
+  const { error } = await supabaseClient.from(V17_TABLES.paths).insert(payload);
+  if (error) return showToast(`Topic not saved: ${error.message}`);
+  closeModal(); showToast("Topic added to your path"); await renderLearningPath();
+}
+async function toggleLearningPathItem(id, is_completed) {
+  const { error } = await supabaseClient.from(V17_TABLES.paths).update({ is_completed }).eq("id", id).eq("user_id", state.user.id);
+  if (error) return showToast(`Could not update topic: ${error.message}`);
+  await renderLearningPath();
+}
+async function deleteLearningPathItem(id) {
+  if (!confirm("Delete this learning topic?")) return;
+  const { error } = await supabaseClient.from(V17_TABLES.paths).delete().eq("id", id).eq("user_id", state.user.id);
+  if (error) return showToast(`Could not delete topic: ${error.message}`);
+  await renderLearningPath();
+}
+
+async function renderFlashcards() {
+  const app = $("#content");
+  if (!app || !state.user) return;
+  app.innerHTML = `<div class="v17-page-head"><div><div class="eyebrow">ACTIVE RECALL WORKSPACE</div><h1>Flashcards</h1><p>Create, review and organize your own study cards.</p></div><button class="primary-btn" onclick="openFlashcardModal()">＋ Create card</button></div><div id="v17FlashcardList" class="v17-flash-grid"><div class="panel v15-muted">Loading your cards…</div></div>`;
+  const { data, error } = await supabaseClient.from(V17_TABLES.flashcards).select("id,subject,question,answer,needs_revision,created_at").eq("user_id", state.user.id).order("created_at", { ascending: false });
+  const target = $("#v17FlashcardList");
+  if (!target) return;
+  if (error) { target.innerHTML = `<div class="panel"><h3>Flashcards setup required</h3><p class="v15-muted">${escapeHtml(error.message)}. Run the V17 Supabase migration, then refresh.</p></div>`; return; }
+  const cards = data || [];
+  target.innerHTML = cards.length ? cards.map(card => `<article class="v17-flash-card"><div class="v17-flash-top"><span>${escapeHtml(card.subject || "General")}</span><span class="v17-card-status ${card.needs_revision ? "revise" : "known"}">${card.needs_revision ? "Review again" : "Saved"}</span></div><h3>${escapeHtml(card.question)}</h3><details><summary>Reveal answer</summary><p>${escapeHtml(card.answer)}</p></details><div class="v17-flash-actions"><button class="secondary-btn" onclick="markFlashcard('${card.id}',${!card.needs_revision})">${card.needs_revision ? "Mark as known" : "Needs revision"}</button><button class="v17-delete" onclick="deleteFlashcard('${card.id}')" aria-label="Delete card">×</button></div></article>`).join("") : `<div class="panel v17-empty"><div class="v17-empty-icon">▤</div><h3>No flashcards yet</h3><p>Create your first card from your own notes and start reviewing.</p></div>`;
+}
+function openFlashcardModal() {
+  openModal(`<div class="modal-head"><h2>Create flashcard</h2></div><form class="v15-form" onsubmit="saveFlashcard(event)"><label>Subject<input id="v17CardSubject" maxlength="80" placeholder="e.g. Science"></label><label>Question / front<input id="v17CardQuestion" maxlength="500" required placeholder="Write a question"></label><label>Answer / back<textarea id="v17CardAnswer" maxlength="2000" rows="4" required placeholder="Write the answer"></textarea></label><button class="primary-btn" type="submit">Save flashcard</button></form>`);
+}
+async function saveFlashcard(event) {
+  event.preventDefault();
+  const payload = { user_id: state.user.id, subject: $("#v17CardSubject").value.trim() || null, question: $("#v17CardQuestion").value.trim(), answer: $("#v17CardAnswer").value.trim() };
+  const { error } = await supabaseClient.from(V17_TABLES.flashcards).insert(payload);
+  if (error) return showToast(`Flashcard not saved: ${error.message}`);
+  closeModal(); showToast("Flashcard saved"); await renderFlashcards();
+}
+async function markFlashcard(id, needs_revision) {
+  const { error } = await supabaseClient.from(V17_TABLES.flashcards).update({ needs_revision }).eq("id", id).eq("user_id", state.user.id);
+  if (error) return showToast(`Could not update card: ${error.message}`);
+  await renderFlashcards();
+}
+async function deleteFlashcard(id) {
+  if (!confirm("Delete this flashcard?")) return;
+  const { error } = await supabaseClient.from(V17_TABLES.flashcards).delete().eq("id", id).eq("user_id", state.user.id);
+  if (error) return showToast(`Could not delete card: ${error.message}`);
+  await renderFlashcards();
+}
+
+function replayV17Intro(){try{sessionStorage.removeItem("sa-v17-intro-seen");}catch(_){} location.reload();}
+
+
+/* =========================================================
+   SMART ACADEMY V18 — SMART LEARNING EXTENSION
+   Requires V18-Smart-Learning-Migration.sql.
+   Existing V17 modules and data remain intact.
+========================================================= */
+const V18_TABLES = {
+  bookmarks: "sa_user_bookmarks",
+  recent: "sa_recent_learning",
+  decks: "sa_flashcard_decks",
+  questions: "sa_exam_questions",
+  answerKeys: "sa_exam_answer_keys",
+  exams: "sa_assessments",
+  examQuestions: "sa_assessment_questions",
+  attempts: "sa_assessment_attempts"
+};
+
+function v18Date(value) {
+  if (!value) return "Recently";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Recently" : date.toLocaleString();
+}
+
+function v18Notice(title, message) {
+  return `<section class="panel v18-empty"><h3>${escapeHtml(title)}</h3><p>${escapeHtml(message)}</p></section>`;
+}
+
+async function v18TrackRecent({ content_type, content_id, title, subject = null, url = null }) {
+  if (!state.user) return;
+  const { error } = await supabaseClient.from(V18_TABLES.recent).upsert({
+    user_id: state.user.id, content_type, content_id, title, subject, content_url: url,
+    last_viewed_at: new Date().toISOString()
+  }, { onConflict: "user_id,content_type,content_id" });
+  if (error) console.warn("Recent learning activity was not saved:", error.message);
+}
+window.v18TrackRecent = v18TrackRecent;
+
+async function v18ToggleBookmark(content_type, content_id, title, subject = null, content_url = null) {
+  if (!state.user) return;
+  const { data, error } = await supabaseClient.from(V18_TABLES.bookmarks)
+    .select("id").eq("user_id", state.user.id)
+    .eq("content_type", content_type).eq("content_id", content_id).maybeSingle();
+  if (error) return showToast(`Bookmark error: ${error.message}`);
+  if (data) {
+    const result = await supabaseClient.from(V18_TABLES.bookmarks).delete().eq("id", data.id).eq("user_id", state.user.id);
+    if (result.error) return showToast(result.error.message);
+    showToast("Bookmark removed");
+  } else {
+    const result = await supabaseClient.from(V18_TABLES.bookmarks).insert({
+      user_id: state.user.id, content_type, content_id, title, subject, content_url
+    });
+    if (result.error) return showToast(`Could not bookmark: ${result.error.message}`);
+    showToast("Added to Smart Bookmarks");
+  }
+  if (state.page === "bookmarks") await renderV18Bookmarks();
+}
+window.v18ToggleBookmark = v18ToggleBookmark;
+
+async function renderV18Bookmarks() {
+  const app = $("#content");
+  app.innerHTML = `<div class="v17-page-head"><div><div class="eyebrow">YOUR SAVED MATERIAL</div><h1>Smart Bookmarks</h1><p>Keep important learning resources within reach.</p></div></div><div id="v18Bookmarks" class="card-grid"><div class="panel">Loading bookmarks…</div></div><div class="panel" style="margin-top:18px"><h2>Recently Viewed</h2><div id="v18Recent">Loading activity…</div></div>`;
+  const [bookmarks, recent] = await Promise.all([
+    supabaseClient.from(V18_TABLES.bookmarks).select("*").eq("user_id", state.user.id).order("created_at", { ascending: false }),
+    supabaseClient.from(V18_TABLES.recent).select("*").eq("user_id", state.user.id).order("last_viewed_at", { ascending: false }).limit(8)
+  ]);
+  const b = $("#v18Bookmarks"), r = $("#v18Recent");
+  if (bookmarks.error) b.innerHTML = v18Notice("V18 database setup required", "Run V18-Smart-Learning-Migration.sql in your Supabase SQL Editor, then reload.");
+  else b.innerHTML = (bookmarks.data || []).length ? bookmarks.data.map(item => `
+    <article class="v17-flash-card">
+      <div class="v17-flash-top"><span>${escapeHtml(item.subject || "General")}</span><span class="badge">${escapeHtml(item.content_type)}</span></div>
+      <h3>${escapeHtml(item.title)}</h3>
+      <small>${v18Date(item.created_at)}</small>
+      <div class="v17-flash-actions">
+        ${item.content_url ? `<a class="secondary-btn" href="${escapeHtml(item.content_url)}">Open resource</a>` : ""}
+        <button class="v17-delete" onclick="v18RemoveBookmark('${item.id}')">Remove</button>
+      </div>
+    </article>`).join("") : v18Notice("No bookmarks yet", "Use the bookmark action on supported learning content to save it here.");
+  if (recent.error) r.innerHTML = `<p class="v15-muted">${escapeHtml(recent.error.message)}</p>`;
+  else r.innerHTML = (recent.data || []).length ? `<div class="v18-recent-list">${recent.data.map(item => `
+    <div class="list-item"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.subject || item.content_type)} · ${v18Date(item.last_viewed_at)}</small></div>`).join("")}</div>` : `<p class="v15-muted">Your learning activity will appear here after you open supported learning resources.</p>`;
+}
+async function v18RemoveBookmark(id) {
+  const { error } = await supabaseClient.from(V18_TABLES.bookmarks).delete().eq("id", id).eq("user_id", state.user.id);
+  if (error) return showToast(error.message);
+  await renderV18Bookmarks();
+}
+window.v18RemoveBookmark = v18RemoveBookmark;
+
+async function renderV18ExamCenter() {
+  const app = $("#content");
+  const isTeacher = state.role === "teacher" || state.role === "admin";
+  app.innerHTML = `<div class="v17-page-head"><div><div class="eyebrow">SMART ASSESSMENT WORKSPACE</div><h1>${isTeacher ? "Exam Builder" : "Exam Center"}</h1><p>${isTeacher ? "Create assessments and manage your question bank." : "Take practice assessments and review your completed attempts."}</p></div>${isTeacher ? `<button class="primary-btn" onclick="v18OpenExamModal()">＋ Create assessment</button>` : ""}</div><div id="v18ExamList" class="card-grid"><div class="panel">Loading assessments…</div></div>`;
+  const { data, error } = await supabaseClient.from(V18_TABLES.exams)
+    .select("id,title,subject,description,duration_minutes,is_published,created_at")
+    .eq("is_published", true).order("created_at", { ascending: false });
+  const target = $("#v18ExamList");
+  if (error) {
+    target.innerHTML = v18Notice("Exam Center setup required", "Run the V18 migration first. If you have already run it, check your Supabase policies and refresh.");
+    return;
+  }
+  const exams = data || [];
+  target.innerHTML = exams.length ? exams.map(exam => `
+    <article class="v17-flash-card">
+      <div class="v17-flash-top"><span>${escapeHtml(exam.subject || "General")}</span><span class="badge">${exam.duration_minutes} min</span></div>
+      <h3>${escapeHtml(exam.title)}</h3><p>${escapeHtml(exam.description || "Assessment")}</p>
+      <button class="primary-btn" onclick="${isTeacher ? `v18ManageExam('${exam.id}')` : `v18StartExam('${exam.id}')`}">${isTeacher ? "Manage questions" : "Start assessment"}</button>
+    </article>`).join("") : v18Notice("No published assessments", isTeacher ? "Create an assessment, add questions, then publish it for students." : "Your teacher has not published an assessment yet.");
+  if (isTeacher) {
+    const { data: drafts } = await supabaseClient.from(V18_TABLES.exams).select("id,title,subject,duration_minutes,is_published").eq("created_by", state.user.id).eq("is_published", false).order("created_at", { ascending: false });
+    if (drafts?.length) target.insertAdjacentHTML("beforeend", drafts.map(exam => `
+      <article class="v17-flash-card"><span class="badge">Draft</span><h3>${escapeHtml(exam.title)}</h3><p>${escapeHtml(exam.subject || "General")}</p><button class="secondary-btn" onclick="v18ManageExam('${exam.id}')">Manage draft</button></article>`).join(""));
+  }
+}
+
+function v18OpenExamModal() {
+  openModal(`<div class="modal-head"><h2>Create assessment</h2></div>
+    <form class="v15-form" onsubmit="v18CreateExam(event)">
+      <label>Assessment title<input id="v18ExamTitle" maxlength="140" required></label>
+      <label>Subject<input id="v18ExamSubject" maxlength="80"></label>
+      <label>Description<textarea id="v18ExamDescription" maxlength="600" rows="3"></textarea></label>
+      <label>Duration (minutes)<input id="v18ExamDuration" type="number" min="1" max="240" value="30" required></label>
+      <button class="primary-btn" type="submit">Create draft</button>
+    </form>`);
+}
+async function v18CreateExam(event) {
+  event.preventDefault();
+  const payload = { created_by: state.user.id, title: $("#v18ExamTitle").value.trim(), subject: $("#v18ExamSubject").value.trim() || null, description: $("#v18ExamDescription").value.trim() || null, duration_minutes: Number($("#v18ExamDuration").value) };
+  const { data, error } = await supabaseClient.from(V18_TABLES.exams).insert(payload).select("id").single();
+  if (error) return showToast(`Assessment could not be created: ${error.message}`);
+  closeModal(); showToast("Assessment draft created"); await v18ManageExam(data.id);
+}
+window.v18OpenExamModal = v18OpenExamModal;
+window.v18CreateExam = v18CreateExam;
+
+async function v18ManageExam(examId) {
+  const { data: exam, error } = await supabaseClient.from(V18_TABLES.exams).select("*").eq("id", examId).single();
+  if (error) return showToast(error.message);
+  const { data: questions, error: qError } = await supabaseClient.from(V18_TABLES.examQuestions)
+    .select("question_id,position,sa_exam_questions(id,question_text,options,question_type)")
+    .eq("assessment_id", examId).order("position");
+  if (qError) return showToast(qError.message);
+  const rows = questions || [];
+  openModal(`<div class="modal-head"><h2>${escapeHtml(exam.title)}</h2></div>
+    <p>${rows.length} question(s) · ${exam.duration_minutes} minutes</p>
+    <div class="v18-question-list">${rows.map((row, i) => `<div class="list-item"><strong>${i+1}. ${escapeHtml(row.sa_exam_questions?.question_text || "Question")}</strong><button class="v17-delete" onclick="v18RemoveExamQuestion('${examId}','${row.question_id}')">Remove</button></div>`).join("")}</div>
+    <form class="v15-form" onsubmit="v18AddExamQuestion(event,'${examId}')">
+      <label>Question<input id="v18QuestionText" maxlength="1000" required></label>
+      <label>Option A<input id="v18OptionA" maxlength="300" required></label>
+      <label>Option B<input id="v18OptionB" maxlength="300" required></label>
+      <label>Option C<input id="v18OptionC" maxlength="300" required></label>
+      <label>Option D<input id="v18OptionD" maxlength="300" required></label>
+      <label>Correct option<select id="v18Correct"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select></label>
+      <label>Explanation<textarea id="v18Explanation" maxlength="1000" rows="2"></textarea></label>
+      <button class="primary-btn" type="submit">Add question</button>
+    </form>
+    <div class="v18-modal-actions">
+      <button class="secondary-btn" onclick="v18TogglePublish('${examId}',${!exam.is_published})">${exam.is_published ? "Unpublish" : "Publish assessment"}</button>
+    </div>`);
+}
+window.v18ManageExam = v18ManageExam;
+
+async function v18AddExamQuestion(event, examId) {
+  event.preventDefault();
+  const options = { A: $("#v18OptionA").value.trim(), B: $("#v18OptionB").value.trim(), C: $("#v18OptionC").value.trim(), D: $("#v18OptionD").value.trim() };
+  const { data: question, error } = await supabaseClient.from(V18_TABLES.questions).insert({
+    created_by: state.user.id, question_text: $("#v18QuestionText").value.trim(), options, explanation: $("#v18Explanation").value.trim() || null
+  }).select("id").single();
+  if (error) return showToast(`Question not saved: ${error.message}`);
+  const { error: keyError } = await supabaseClient.from(V18_TABLES.answerKeys).insert({ question_id: question.id, correct_option: $("#v18Correct").value });
+  if (keyError) { await supabaseClient.from(V18_TABLES.questions).delete().eq("id", question.id); return showToast(`Answer key could not be saved: ${keyError.message}`); }
+  const { error: linkError } = await supabaseClient.from(V18_TABLES.examQuestions).insert({ assessment_id: examId, question_id: question.id, position: Date.now() });
+  if (linkError) return showToast(`Question saved but not linked: ${linkError.message}`);
+  showToast("Question added"); await v18ManageExam(examId);
+}
+window.v18AddExamQuestion = v18AddExamQuestion;
+
+async function v18RemoveExamQuestion(examId, questionId) {
+  if (!confirm("Remove this question from the assessment?")) return;
+  const { error } = await supabaseClient.from(V18_TABLES.examQuestions).delete().eq("assessment_id", examId).eq("question_id", questionId);
+  if (error) return showToast(error.message);
+  await v18ManageExam(examId);
+}
+window.v18RemoveExamQuestion = v18RemoveExamQuestion;
+
+async function v18TogglePublish(examId, published) {
+  const { error } = await supabaseClient.from(V18_TABLES.exams).update({ is_published: published }).eq("id", examId).eq("created_by", state.user.id);
+  if (error) return showToast(error.message);
+  showToast(published ? "Assessment published" : "Assessment unpublished");
+  closeModal(); await renderV18ExamCenter();
+}
+window.v18TogglePublish = v18TogglePublish;
+
+async function v18StartExam(examId) {
+  const { data: exam, error } = await supabaseClient.from(V18_TABLES.exams).select("id,title,subject,description,duration_minutes").eq("id", examId).eq("is_published", true).single();
+  if (error) return showToast(error.message);
+  if (!confirm(`Start "${exam.title}"? The ${exam.duration_minutes}-minute timer starts when you continue.`)) return;
+  const { data, error: startError } = await supabaseClient.rpc("sa_start_assessment", { p_assessment_id: examId });
+  if (startError) return showToast(`Could not start: ${startError.message}`);
+  const attempt = data?.[0] || data;
+  if (!attempt?.attempt_id || !Array.isArray(attempt?.questions)) return showToast("The assessment response was incomplete. Please contact your teacher.");
+  v18RenderAttempt(exam, attempt);
+}
+window.v18StartExam = v18StartExam;
+
+function v18RenderAttempt(exam, attempt) {
+  const endAt = new Date(attempt.expires_at).getTime();
+  let secondsLeft = Math.max(0, Math.floor((endAt - Date.now()) / 1000));
+  const questions = attempt.questions;
+  const answers = {};
+  const draw = () => {
+    const app = $("#content");
+    app.innerHTML = `<div class="v17-page-head"><div><div class="eyebrow">ASSESSMENT IN PROGRESS</div><h1>${escapeHtml(exam.title)}</h1><p>${escapeHtml(exam.subject || "General")}</p></div><div class="v18-timer" id="v18Timer">${Math.floor(secondsLeft/60)}:${String(secondsLeft%60).padStart(2,"0")}</div></div>
+      <div class="panel"><div class="v18-progress-line">${questions.length} questions · ${Object.keys(answers).length} answered</div>
+      ${questions.map((q,i)=>`<fieldset class="v18-exam-question"><legend>${i+1}. ${escapeHtml(q.question_text)}</legend>${Object.entries(q.options || {}).map(([key,value])=>`<label class="v18-option"><input type="radio" name="v18q${i}" value="${key}" ${answers[q.id]===key?"checked":""} onchange="v18SetAnswer('${q.id}',this.value)"><span><strong>${key}.</strong> ${escapeHtml(value)}</span></label>`).join("")}</fieldset>`).join("")}
+      <button class="primary-btn" onclick="v18SubmitAttempt('${attempt.attempt_id}')">Submit assessment</button></div>`;
+  };
+  window.v18SetAnswer = (id,value) => { answers[id] = value; const label = $("#v18Timer"); };
+  draw();
+  const timer = setInterval(async () => {
+    secondsLeft = Math.max(0, Math.floor((endAt - Date.now()) / 1000));
+    const timerEl = $("#v18Timer");
+    if (timerEl) timerEl.textContent = `${Math.floor(secondsLeft/60)}:${String(secondsLeft%60).padStart(2,"0")}`;
+    if (secondsLeft <= 0) { clearInterval(timer); await v18SubmitAttempt(attempt.attempt_id, true, answers); }
+  }, 1000);
+  window.v18SubmitAttempt = async (attemptId, automatic = false, suppliedAnswers = answers) => {
+    if (!automatic && !confirm("Submit your answers now? You cannot edit them afterwards.")) return;
+    clearInterval(timer);
+    const { data, error } = await supabaseClient.rpc("sa_submit_assessment", { p_attempt_id: attemptId, p_answers: suppliedAnswers });
+    if (error) { showToast(`Submission failed: ${error.message}`); return; }
+    const result = data?.[0] || data;
+    $("#content").innerHTML = `<div class="panel v18-result"><div class="eyebrow">ASSESSMENT SUBMITTED</div><h1>Result</h1><div class="v18-score">${Number(result.score_percent).toFixed(0)}%</div><p>${result.correct_count} correct out of ${result.question_count}</p><p>${automatic ? "Time expired. Your saved answers were submitted." : "Your answers have been submitted successfully."}</p><button class="primary-btn" onclick="renderV18ExamCenter()">Back to Exam Center</button></div>`;
+  };
+}
+window.v18RenderAttempt = v18RenderAttempt;
+
+
+
+/* =========================================================
+   V20.4 LIVE CLASS — AUTHORIZED LIVEKIT RUNTIME
+   Uses the existing Cloudflare Worker and authenticated Supabase session.
+========================================================= */
+const SA_LIVE_DATA_TOPIC = "smart-academy-live-v204";
+let saLiveClassContext = null;
+let saLiveConnectionPromise = null;
+
+async function saGetLiveCredentials(liveClassId) {
+  if (!state.user?.id) throw new Error("You must be logged in.");
+  const { data, error } = await supabaseClient.auth.getSession();
+  const accessToken = data?.session?.access_token;
+  if (error || !accessToken) throw new Error("Your login session has expired. Sign in again.");
+
+  const response = await fetch(
+    `${LIVEKIT_TOKEN_URL}?live_class_id=${encodeURIComponent(liveClassId)}`,
+    { method: "GET", headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" }
+  );
+  let result;
+  try { result = await response.json(); }
+  catch { throw new Error(`LiveKit token service returned an invalid response (${response.status}).`); }
+
+  if (!response.ok || result?.success === false || !result?.token) {
+    throw new Error(result?.error || result?.message || `Unable to obtain LiveKit token (${response.status}).`);
+  }
+  if (!result.room || typeof result.room !== "string") {
+    throw new Error("The Worker did not return the authorized LiveKit room name.");
+  }
+  if (result.role && result.role !== state.role) {
+    throw new Error("Your account role does not match the role authorized by the LiveKit Worker.");
+  }
+  return result;
+}
+
+function saLiveStatus(connected, stateText) {
+  window.dispatchEvent(new CustomEvent("sa-live-status", {
+    detail: { connected, state: stateText }
+  }));
+}
+
+function saSafeParticipantId(value) {
+  return String(value || "participant").replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function saRemoveTrackElements(track) {
+  try {
+    const elements = track.detach();
+    (Array.isArray(elements) ? elements : [elements]).filter(Boolean).forEach(el => el.remove());
+  } catch (error) {
+    console.warn("LiveKit track detach:", error);
+  }
+}
+
+function saAttachLiveTrack(track, participant, local = false) {
+  if (!track || !participant) return;
+  const legacyGrid = document.getElementById("liveVideoGrid");
+  const v19Area = document.getElementById("v19VideoArea");
+  let grid = legacyGrid;
+
+  if (!grid && v19Area) {
+    grid = document.getElementById("saV19LiveTrackGrid");
+    if (!grid) {
+      grid = document.createElement("div");
+      grid.id = "saV19LiveTrackGrid";
+      Object.assign(grid.style, {
+        position: "absolute", inset: "0", zIndex: "2", display: "grid",
+        gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))",
+        gridAutoRows: "minmax(120px,1fr)", gap: "10px", padding: "10px",
+        boxSizing: "border-box", overflow: "auto"
+      });
+      v19Area.appendChild(grid);
+    }
+    const placeholder = v19Area.querySelector(".v19-video-grid");
+    if (placeholder) placeholder.style.display = "none";
+  }
+  if (!grid) return;
+
+  const key = `sa-live-${saSafeParticipantId(participant.identity)}-${saSafeParticipantId(track.sid || track.mediaStreamTrack?.id)}`;
+  if (document.getElementById(key)) return;
+  let element;
+  try { element = track.attach(); } catch (error) {
+    console.warn("Could not attach LiveKit track:", error); return;
+  }
+  if (!element) return;
+  element.id = key;
+  element.autoplay = true;
+  element.playsInline = true;
+
+  if (track.kind === "audio") {
+    element.muted = false;
+    element.style.display = "none";
+    document.body.appendChild(element);
+  } else {
+    element.muted = !!local;
+    Object.assign(element.style, {
+      width: "100%", height: "100%", minHeight: "0", objectFit: "contain",
+      background: "#050505", borderRadius: "12px"
+    });
+    grid.appendChild(element);
+  }
+  const play = element.play?.();
+  if (play?.catch) play.catch(() => {});
+}
+
+function saDecodeLiveData(payload) {
+  try {
+    const bytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch { return null; }
+}
+
+function saBindLiveRoomEvents(room) {
+  const E = LivekitClient.RoomEvent;
+  room.on(E.TrackSubscribed, (track, publication, participant) => {
+    saAttachLiveTrack(track, participant, false);
+    window.dispatchEvent(new CustomEvent("sa-live-participant", {
+      detail: { type: "connected-track", identity: participant.identity }
+    }));
+  });
+  if (E.LocalTrackPublished) room.on(E.LocalTrackPublished, (publication, participant) => {
+    if (publication.track) saAttachLiveTrack(publication.track, participant || room.localParticipant, true);
+  });
+  if (E.LocalTrackUnpublished) room.on(E.LocalTrackUnpublished, publication => {
+    if (publication.track) saRemoveTrackElements(publication.track);
+  });
+  room.on(E.TrackUnsubscribed, track => saRemoveTrackElements(track));
+  room.on(E.ParticipantConnected, participant => {
+    window.dispatchEvent(new CustomEvent("sa-live-participant", {
+      detail: { type: "connected", identity: participant.identity }
+    }));
+  });
+  room.on(E.ParticipantDisconnected, participant => {
+    document.querySelectorAll(`[id^="sa-live-${saSafeParticipantId(participant.identity)}-"]`).forEach(el => el.remove());
+    window.dispatchEvent(new CustomEvent("sa-live-participant", {
+      detail: { type: "disconnected", identity: participant.identity }
+    }));
+  });
+  if (E.DataReceived) room.on(E.DataReceived, (payload, participant, kind, topic) => {
+    if (topic && topic !== SA_LIVE_DATA_TOPIC) return;
+    const message = saDecodeLiveData(payload);
+    if (message && typeof message.type === "string") {
+      window.dispatchEvent(new CustomEvent("sa-live-data", {
+        detail: { message, identity: participant?.identity || "participant" }
+      }));
+    }
+  });
+  if (E.Reconnecting) room.on(E.Reconnecting, () => saLiveStatus(false, "Reconnecting…"));
+  if (E.Reconnected) room.on(E.Reconnected, () => {
+    saLiveStatus(true, "Connected");
+    saAttachExistingLiveTracks(room);
+  });
+  room.on(E.Disconnected, () => {
+    if (liveRoom === room) {
+      liveRoom = null;
+      saLiveClassContext = null;
+    }
+    saLiveStatus(false, "Disconnected");
+  });
+}
+
+function saAttachExistingLiveTracks(room) {
+  room.remoteParticipants.forEach(participant => {
+    participant.trackPublications.forEach(publication => {
+      if (publication.isSubscribed && publication.track) {
+        saAttachLiveTrack(publication.track, participant, false);
+      }
+    });
+  });
+  room.localParticipant.trackPublications.forEach(publication => {
+    if (publication.track && publication.kind === LivekitClient.Track.Kind.Video) {
+      saAttachLiveTrack(publication.track, room.localParticipant, true);
+    }
+  });
+}
+
+async function saConnectLiveClass(liveClassId) {
+  if (typeof LivekitClient === "undefined") throw new Error("LiveKit SDK is not loaded.");
+  if (saLiveConnectionPromise) return saLiveConnectionPromise;
+  if (liveRoom?.state === "connected" && saLiveClassContext?.id === liveClassId) {
+    return saLiveClassContext.credentials;
+  }
+  if (liveRoom) {
+    try { await liveRoom.disconnect(); } catch (error) { console.warn(error); }
+    liveRoom = null;
+  }
+
+  saLiveConnectionPromise = (async () => {
+    const credentials = await saGetLiveCredentials(liveClassId);
+    const room = new LivekitClient.Room({ adaptiveStream: true, dynacast: true });
+    liveRoom = room;
+    saBindLiveRoomEvents(room);
+    try {
+      // The room value returned by the Worker is authoritative. Never synthesize a room name.
+      await room.connect(LIVEKIT_URL, credentials.token);
+      if (room.name && room.name !== credentials.room) {
+        throw new Error("LiveKit connected to a room that does not match the Worker authorization response.");
+      }
+      saLiveClassContext = { id: liveClassId, credentials };
+      saLiveStatus(true, "Connected");
+      try {
+        await room.localParticipant.enableCameraAndMicrophone();
+      } catch (mediaError) {
+        console.warn("Camera/microphone permission unavailable:", mediaError);
+        showToast("Connected. Camera or microphone permission was not granted.");
+      }
+      saAttachExistingLiveTracks(room);
+      return credentials;
+    } catch (error) {
+      try { await room.disconnect(); } catch (_) {}
+      if (liveRoom === room) liveRoom = null;
+      saLiveClassContext = null;
+      throw error;
+    }
+  })();
+
+  try { return await saLiveConnectionPromise; }
+  finally { saLiveConnectionPromise = null; }
+}
+
+window.saSendLiveData = async function(message) {
+  if (!liveRoom || liveRoom.state !== "connected") throw new Error("Connect to a live class first.");
+  const payload = {
+    ...message,
+    senderName: getDisplayName(),
+    sentAt: new Date().toISOString()
+  };
+  await liveRoom.localParticipant.publishData(
+    new TextEncoder().encode(JSON.stringify(payload)),
+    { reliable: true, topic: SA_LIVE_DATA_TOPIC }
+  );
+  return payload;
+};
+
+window.saToggleLiveCamera = async function() {
+  if (!liveRoom) throw new Error("You are not connected to a live class.");
+  const enabled = !liveRoom.localParticipant.isCameraEnabled;
+  await liveRoom.localParticipant.setCameraEnabled(enabled);
+  return enabled;
+};
+
+window.saToggleLiveMicrophone = async function() {
+  if (!liveRoom) throw new Error("You are not connected to a live class.");
+  const enabled = !liveRoom.localParticipant.isMicrophoneEnabled;
+  await liveRoom.localParticipant.setMicrophoneEnabled(enabled);
+  return enabled;
+};
+
+window.saToggleLiveScreenShare = async function() {
+  if (!liveRoom) throw new Error("You are not connected to a live class.");
+  if (state.role !== "teacher") throw new Error("Only the teacher can share their screen.");
+  const sharing = Array.from(liveRoom.localParticipant.trackPublications.values())
+    .some(publication => publication.source === LivekitClient.Track.Source.ScreenShare);
+  await liveRoom.localParticipant.setScreenShareEnabled(!sharing);
+  return !sharing;
+};
+
+// Keep legacy API names working; all routes share the same LiveKit room.
+async function getLiveKitToken(roomName, liveClassId) {
+  return saGetLiveCredentials(liveClassId);
+}
+
+async function startLiveClass(classId) {
+  let liveRecord = null;
+  try {
+    if (state.role !== "teacher") throw new Error("Only teacher accounts can start a live class.");
+    if (!state.user?.id) throw new Error("You must be logged in.");
+    const title = document.getElementById("liveTitleInput")?.value?.trim();
+    if (!title) throw new Error("Please enter a live title.");
+
+    const { data: ownedClass, error: classError } = await supabaseClient
+      .from("classes").select("id,title,teacher_id")
+      .eq("id", classId).eq("teacher_id", state.user.id).maybeSingle();
+    if (classError) throw classError;
+    if (!ownedClass) throw new Error("This class does not belong to your teacher account.");
+
+
+    const { data, error: insertError } = await supabaseClient
+      .from("live_classes")
+      .insert({
+    class_id: classId,
+    teacher_id: state.user.id,
+    title: "Live Class",
+    starts_at: new Date().toISOString(),
+    duration_minutes: 60,
+    status: "live"
+   })
+   .select("id,class_id,teacher_id,title,status")
+   .single();
+
+   if (insertError) throw insertError;
+
+   liveRecord = data;
+
+
+    const credentials = await saConnectLiveClass(liveRecord.id);
+    if (livePreviewStream) {
+      livePreviewStream.getTracks().forEach(track => track.stop());
+      livePreviewStream = null;
+    }
+    closeModal();
+    if (state.page === "live-classroom" && document.getElementById("v19VideoArea")) {
+      window.dispatchEvent(new CustomEvent("sa-live-started", {
+        detail: { liveClass: liveRecord, title, room: credentials.room }
+      }));
+    } else {
+      openTeacherLiveRoom({ ...liveRecord, title }, credentials.room);
+      saAttachExistingLiveTracks(liveRoom);
+    }
+    showToast("Live class connected.");
+    return liveRecord;
+  } catch (error) {
+    console.error("Start live class:", error);
+    if (liveRecord?.id && state.user?.id) {
+      const { error: statusError } = await supabaseClient.from("live_classes")
+        .update({ status: "ended" })
+        .eq("id", liveRecord.id).eq("teacher_id", state.user.id);
+      if (statusError) console.error("Could not mark failed session ended:", statusError);
+    }
+    alert(error.message || "Unable to start live class.");
+    return null;
+  }
+}
+
+async function loadActiveLiveClasses() {
+  if (!state.user?.id) return [];
+  const enrolledClasses = await loadStudentClasses();
+  const classIds = [...new Set((enrolledClasses || []).map(item => item.id).filter(Boolean))];
+  if (!classIds.length) return [];
+
+  const { data, error } = await supabaseClient
+    .from("live_classes")
+    .select("id,class_id,teacher_id,status")
+    .in("class_id", classIds)
+    .eq("status", "live")
+    .order("id", { ascending: false });
+  if (error) throw error;
+  const rows = data || [];
+  const titleById = new Map(enrolledClasses.map(item => [item.id, item.title]));
+  return rows.map(row => ({ ...row, title: titleById.get(row.class_id) || "Live Class" }));
+}
+
+async function joinLiveClass(liveClassId) {
+  try {
+    if (state.role !== "student") throw new Error("Only student accounts can join as students.");
+    const { data: liveClass, error } = await supabaseClient
+      .from("live_classes").select("id,class_id,teacher_id,status")
+      .eq("id", liveClassId).eq("status", "live").maybeSingle();
+    if (error) throw error;
+    if (!liveClass) throw new Error("This live class is no longer active.");
+
+    const { data: classInfo, error: classError } = await supabaseClient
+      .from("classes").select("id,title").eq("id", liveClass.class_id).maybeSingle();
+    if (classError) throw classError;
+
+    const credentials = await saConnectLiveClass(liveClass.id);
+    closeModal();
+    if (state.page === "live-classroom" && document.getElementById("v19VideoArea")) {
+      window.dispatchEvent(new CustomEvent("sa-live-joined", {
+        detail: { liveClass, title: classInfo?.title || "Live Class", room: credentials.room }
+      }));
+    } else {
+      openStudentLiveRoom({
+        ...liveClass, title: classInfo?.title || "Live Class",
+        classes: { title: classInfo?.title || "Live Class" }
+      });
+      saAttachExistingLiveTracks(liveRoom);
+    }
+    showToast("Joined live class.");
+    return liveClass;
+  } catch (error) {
+    console.error("Join live class:", error);
+    alert(error.message || "Unable to join live class.");
+    return null;
+  }
+}
+
+async function leaveLiveClass(liveClassId) {
+  const wasTeacher = state.role === "teacher";
+  const room = liveRoom;
+  try { if (room) await room.disconnect(); }
+  catch (error) { console.warn("LiveKit disconnect:", error); }
+
+  liveRoom = null;
+  saLiveClassContext = null;
+  saLiveConnectionPromise = null;
+  if (livePreviewStream) {
+    livePreviewStream.getTracks().forEach(track => track.stop());
+    livePreviewStream = null;
+  }
+
+  if (wasTeacher && liveClassId) {
+    const { error } = await supabaseClient.from("live_classes")
+      .update({ status: "ended" })
+      .eq("id", liveClassId).eq("teacher_id", state.user.id);
+    if (error) {
+      console.error("Could not mark live class as ended:", error);
+      showToast(`Disconnected, but class status update failed: ${error.message}`);
+    }
+  }
+  document.querySelectorAll('[id^="sa-live-"]').forEach(el => el.remove());
+  document.getElementById("saV19LiveTrackGrid")?.remove();
+  const placeholder = document.querySelector("#v19VideoArea .v19-video-grid");
+  if (placeholder) placeholder.style.display = "";
+  saLiveStatus(false, "Disconnected");
+  closeModal();
+  showToast(wasTeacher ? "Live class ended." : "You left the live class.");
+}
+
+window.getLiveKitToken = getLiveKitToken;
+window.startLiveClass = startLiveClass;
+window.loadActiveLiveClasses = loadActiveLiveClasses;
+window.joinLiveClass = joinLiveClass;
+window.leaveLiveClass = leaveLiveClass;
+window.toggleScreenShare = window.saToggleLiveScreenShare;
+
+
+
+async function showTeacherLiveClassPicker() {
+  try {
+    if (state.role !== "teacher") throw new Error("Only teacher accounts can start a live class.");
+    const classes = await loadTeacherClasses();
+    state.classes = classes || [];
+    if (!state.classes.length) {
+      showToast("No classes are assigned to this teacher account.");
+      return;
+    }
+    openModal(`
+      <div class="eyebrow">LIVE CLASS</div><h2>Select a class</h2>
+      <p>Choose one of your classes to start a real-time session.</p>
+      <div style="display:grid;gap:12px;margin-top:18px">
+        ${state.classes.map(item => `
+          <div class="class-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div><h3>${escapeHtml(item.title || "Class")}</h3></div>
+            <button class="primary-btn" onclick="openStartLiveModal('${String(item.id).replace(/'/g, "\\'")}')">Start Live</button>
+          </div>`).join("")}
+      </div>`);
+  } catch (error) {
+    console.error("Load teacher classes:", error);
+    alert(error.message || "Unable to load teacher classes.");
+  }
+}
+
+async function showStudentLiveClasses() {
+  try {
+    if (state.role !== "student") throw new Error("Only student accounts can join as students.");
+    const classes = await loadActiveLiveClasses();
+    if (!classes.length) {
+      showToast("No active live classes are available in your enrolled classes.");
+      return;
+    }
+    openModal(`
+      <div class="eyebrow">LIVE CLASSES</div><h2>Live Now</h2>
+      <p>Join an active class using your enrolled student account.</p>
+      <div style="display:grid;gap:14px;margin-top:20px">
+        ${classes.map(item => `
+          <div class="class-card" style="display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap">
+            <div><span class="badge" style="display:inline-block;margin-bottom:8px">LIVE NOW</span>
+              <h3>${escapeHtml(item.title || "Live Class")}</h3>
+            </div>
+            <button class="primary-btn" onclick="joinLiveClass('${String(item.id).replace(/'/g, "\\'")}')">Join Live</button>
+          </div>`).join("")}
+      </div>`);
+  } catch (error) {
+    console.error("Load student live classes:", error);
+    alert(error.message || "Unable to load active live classes.");
+  }
+}
+
+
+window.saAttachExistingLiveTracks = saAttachExistingLiveTracks;
+
+window.saLiveRoom = () => liveRoom;
+window.saLiveContext = () => saLiveClassContext;
+window.saLiveConnected = () => !!liveRoom && liveRoom.state === "connected";
