@@ -1,0 +1,203 @@
+/* SMART ACADEMY V20.4 — MOBILE RESPONSIVE REPAIR
+   Scope: screens <= 700px. Desktop/tablet layout is untouched.
+   Repairs sidebar flex overflow, drawer sizing, and floating launchers. */
+
+@media (max-width: 700px) {
+  html, body {
+    width: 100%;
+    min-width: 320px;
+    overflow-x: hidden;
+  }
+
+  #appShell:not(.hidden),
+  .app-shell:not(.hidden) {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  /* Mobile navigation drawer */
+  #appSidebar.sidebar,
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 1101;
+    display: flex;
+    flex-direction: column;
+    width: min(320px, 88vw);
+    max-width: 320px;
+    height: 100dvh;
+    min-height: 0;
+    box-sizing: border-box;
+    padding: 16px 12px calc(18px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    transform: translateX(-105%);
+    transition: transform .25s ease;
+  }
+
+  #appShell.menu-open #appSidebar,
+  .app-shell.menu-open #appSidebar,
+  #appShell.menu-open .sidebar,
+  .app-shell.menu-open .sidebar {
+    transform: translateX(0);
+  }
+
+  .sidebar-brand {
+    flex: 0 0 auto;
+    min-height: 56px;
+    padding: 2px 7px 14px;
+  }
+
+  .sidebar-label {
+    flex: 0 0 auto;
+    margin: 17px 9px 8px;
+  }
+
+  /* Critical fix: prevent the navigation list from shrinking under
+     the account/footer block, which caused links and the plan card
+     to overlap on small screens. */
+  #sidebarNav {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+    padding: 0 0 12px;
+  }
+
+  #sidebarNav > a,
+  #sidebarNav > button,
+  #sidebarNav > [data-page],
+  #sidebarNav a,
+  #sidebarNav button,
+  #sidebarNav [data-page] {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    box-sizing: border-box;
+    padding: 10px 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+
+  #sidebarNav .nav-icon {
+    flex: 0 0 18px;
+  }
+
+  .sidebar-bottom {
+    position: relative;
+    flex: 0 0 auto;
+    margin-top: 8px;
+    padding-top: 12px;
+  }
+
+  .sidebar-plan,
+  .sidebar-footer,
+  .sidebar-copyright {
+    flex-shrink: 0;
+  }
+
+  .sidebar-footer button {
+    flex: 0 0 auto;
+    min-height: 42px;
+  }
+
+  #sidebarOverlay.active,
+  .sidebar-overlay.active {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: block;
+    background: rgba(3, 7, 12, .62);
+    backdrop-filter: blur(3px);
+  }
+
+  /* Main area must occupy the viewport, never sit beside the drawer. */
+  .main-area {
+    display: flex;
+    flex-direction: column;
+    width: 100% !important;
+    min-width: 0;
+    min-height: 100dvh;
+    margin-left: 0 !important;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+    overflow-x: clip;
+  }
+
+  #content,
+  .content {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  /* Keep the two utility launchers separated and above the app bottom nav. */
+  #saStudyPlannerLauncher {
+    right: 12px !important;
+    bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+    max-width: calc(100vw - 24px);
+    padding: 10px 13px !important;
+    font-size: 13px !important;
+  }
+
+  #saFocusLauncher {
+    right: 12px !important;
+    bottom: calc(148px + env(safe-area-inset-bottom)) !important;
+    max-width: calc(100vw - 24px);
+    padding: 10px 13px !important;
+    font-size: 13px !important;
+  }
+
+  #saStudyPlannerPanel {
+    right: 10px !important;
+    bottom: calc(140px + env(safe-area-inset-bottom)) !important;
+    width: min(410px, calc(100vw - 20px)) !important;
+    max-height: 65dvh !important;
+    box-sizing: border-box;
+  }
+
+  #saFocusPanel {
+    right: 10px !important;
+    bottom: calc(140px + env(safe-area-inset-bottom)) !important;
+    width: min(330px, calc(100vw - 20px)) !important;
+    max-height: 65dvh !important;
+    box-sizing: border-box;
+  }
+
+  .mobile-nav:not(:empty) {
+    z-index: 1050;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .app-footer {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 380px) {
+  #appSidebar.sidebar,
+  .sidebar {
+    width: min(300px, 90vw);
+  }
+
+  #saStudyPlannerLauncher,
+  #saFocusLauncher {
+    font-size: 12px !important;
+    padding: 9px 11px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #appSidebar.sidebar,
+  .sidebar {
+    transition: none !important;
+  }
+}
