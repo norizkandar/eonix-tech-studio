@@ -1,4 +1,4 @@
-const CACHE_NAME = "smart-academy-v20-4-livekit-activation-preserve-ui";
+const CACHE_NAME = "smart-academy-v20-4-account-type-security";
 const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./enhancements.js", "./focus-mode.js", "./study-planner-v20.js", "./console-v20-2.js", "./console-v20-2.css", "./v20-4-design-restoration.css", "./blue-black-theme.css", "./manifest.webmanifest", "./assets/smart-academy-mark.svg", "./live-classroom-v19.css", "./live-classroom-v19.js"];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));

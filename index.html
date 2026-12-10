@@ -19,7 +19,7 @@
   <title>Smart Academy V20 | Beyond the Grade</title>
   <meta name="color-scheme" content="dark light">
 
-  <link rel="stylesheet" href="styles.css?v=20261205-v204">
+  <link rel="stylesheet" href="styles.css?v=20261210-account-type-hotfix">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -219,7 +219,33 @@
               required
             >
 
-            <p class="signup-role-note">New accounts start with Student access. Teacher and Parent access must be assigned securely by an administrator.</p>
+            <fieldset class="signup-account-type">
+              <legend>Account type</legend>
+              <div class="signup-account-options">
+                <label class="signup-account-option" for="signupAccountStudent">
+                  <input id="signupAccountStudent" type="radio" name="signupAccountType" value="student" checked required>
+                  <span class="signup-account-option-copy">
+                    <strong>Student</strong>
+                    <small>Access the student learning dashboard.</small>
+                  </span>
+                </label>
+                <label class="signup-account-option" for="signupAccountTeacher">
+                  <input id="signupAccountTeacher" type="radio" name="signupAccountType" value="teacher">
+                  <span class="signup-account-option-copy">
+                    <strong>Teacher</strong>
+                    <small>Submit a teacher access request for approval.</small>
+                  </span>
+                </label>
+                <label class="signup-account-option" for="signupAccountParent">
+                  <input id="signupAccountParent" type="radio" name="signupAccountType" value="parent">
+                  <span class="signup-account-option-copy">
+                    <strong>Parent</strong>
+                    <small>Submit a parent access request for approval.</small>
+                  </span>
+                </label>
+              </div>
+              <p class="signup-role-note">Teacher and Parent accounts start with Student-level database permissions. An administrator must approve the requested access before those dashboards are enabled.</p>
+            </fieldset>
 
             <button class="primary-btn" type="submit">
               Create Account
@@ -573,7 +599,7 @@
   ========================================== -->
 
   <script src="live-classroom-v19.js?v=20261208-v204-live"></script>
-  <script src="app.js?v=20261208-v204-live"></script>
+  <script src="app.js?v=20261209-account-type-security"></script>
   <script src="enhancements.js?v=20261205-v204"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

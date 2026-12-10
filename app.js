@@ -140,16 +140,6 @@ const VALID_ROLES = [
   "parent"
 ];
 
-function getAuthRole(user = state.user) {
-  const role = user?.user_metadata?.role;
-
-  if (VALID_ROLES.includes(role)) {
-    return role;
-  }
-
-  return null;
-}
-
 function getDisplayName(user = state.user) {
   return (
     state.profile?.full_name ||
@@ -276,53 +266,96 @@ function renderNav() {
    PROFILE
 ========================================================= */
 
+async function ensureRoleApplication(user = state.user) {
+  if (!user || !supabaseClient) return false;
+
+  // This metadata is only an application request, never an authorization role.
+  const requestedRole = user.user_metadata?.requested_account_type;
+  if (!["teacher", "parent"].includes(requestedRole)) return true;
+
+  const { error } = await supabaseClient
+    .from("account_role_applications")
+    .insert({
+      user_id: user.id,
+      requested_role: requestedRole
+    });
+
+  // A unique (user_id, requested_role) constraint makes this safe to retry
+  // after login without creating duplicate applications.
+  if (error && error.code !== "23505") {
+    console.warn("Role application could not be submitted:", error);
+    return false;
+  }
+  return true;
+}
+
 async function loadProfile() {
   if (!state.user) return;
 
   const metadata = state.user.user_metadata || {};
+  const displayName =
+    metadata.full_name ||
+    state.user.email?.split("@")[0] ||
+    "User";
 
-  const { data, error } =
-    await supabaseClient
+  let { data, error } = await supabaseClient
+    .from("profiles")
+    .select("*")
+    .eq("id", state.user.id)
+    .maybeSingle();
+
+  if (error) {
+    console.warn("Profile read error:", error);
+  }
+
+  // Create only the columns explicitly permitted for authenticated users.
+  // The database supplies role='student'; the client never writes profiles.role.
+  if (!data && !error) {
+    const { error: insertError } = await supabaseClient
+      .from("profiles")
+      .insert({
+        id: state.user.id,
+        full_name: displayName
+      });
+
+    if (insertError && insertError.code !== "23505") {
+      console.warn("Profile creation error:", insertError);
+    }
+
+    const profileResult = await supabaseClient
       .from("profiles")
       .select("*")
       .eq("id", state.user.id)
       .maybeSingle();
 
-  if (error) {
-    console.warn(
-      "Profile error:",
-      error
-    );
+    data = profileResult.data || null;
+    if (profileResult.error) {
+      console.warn("Profile reload error:", profileResult.error);
+    }
   }
 
   const databaseRole =
     VALID_ROLES.includes(data?.role)
       ? data.role
-      : null;
-
-  // Public signup metadata is user-controlled. Only use the role
-  // stored in the profiles table; otherwise default to student.
-  const role =
-    databaseRole ||
-    "student";
+      : "student";
 
   state.profile = {
     ...(data || {}),
-
     id: state.user.id,
-
-    full_name:
-      data?.full_name ||
-      metadata.full_name ||
-      state.user.email?.split("@")[0] ||
-      "User",
-
-    role
+    full_name: data?.full_name || displayName,
+    role: databaseRole
   };
 
-    state.role = role;
+  state.role = databaseRole;
 
-  console.log("CURRENT ROLE:", role);
+  // Only creates a pending request. It cannot promote the user's role.
+  try {
+    await ensureRoleApplication(state.user);
+  } catch (applicationError) {
+    console.warn("Role application submission error:", applicationError);
+  }
+
+  console.log("CURRENT ROLE:", databaseRole);
 }
 
 /* =========================================================
@@ -10828,115 +10861,92 @@ $("#signupForm")
   ?.addEventListener(
     "submit",
     async (event) => {
-
       event.preventDefault();
 
-      $("#authMessage").textContent =
-        "Creating account...";
+      const message = $("#authMessage");
+      const submitButton = $("#signupForm button[type='submit']");
+      if (submitButton) submitButton.disabled = true;
 
-      const full_name =
-        $("#signupName")
-          ?.value
-          .trim();
+      if (message) message.textContent = "Creating account...";
 
-      const email =
-        $("#signupEmail")
-          ?.value
-          .trim();
+      const full_name = $("#signupName")?.value.trim();
+      const email = $("#signupEmail")?.value.trim();
+      const password = $("#signupPassword")?.value;
+      const accountType = document.querySelector(
+        'input[name="signupAccountType"]:checked'
+      )?.value;
 
-      const password =
-        $("#signupPassword")
-          ?.value;
-
-      // Public registrations always begin with the student role.
-      // Privileged roles must be granted through a trusted admin workflow.
       if (
         !full_name ||
         !email ||
-        !password
+        !password ||
+        !["student", "teacher", "parent"].includes(accountType)
       ) {
-
-        $("#authMessage").textContent =
-          "Please complete all required fields.";
-
+        if (message) message.textContent = "Please complete all required fields.";
+        if (submitButton) submitButton.disabled = false;
         return;
       }
 
-      const role = "student";
-
-      const {
-        data,
-        error
-      } =
-        await supabaseClient.auth
-          .signUp({
-            email,
-            password,
-
-            options: {
-              data: {
-                full_name,
-                role
-              }
-            }
-          });
-
-      if (error) {
-
-        $("#authMessage").textContent =
-          error.message;
-
+      if (full_name.length > 120 || password.length < 6) {
+        if (message) message.textContent =
+          "Please check your name and password. Passwords must contain at least 6 characters.";
+        if (submitButton) submitButton.disabled = false;
         return;
       }
 
-      if (data.user) {
-
-        const {
-          error: profileError
-        } =
-          await supabaseClient
-            .from("profiles")
-            .upsert({
-              id:
-                data.user.id,
-
+      try {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
               full_name,
+              // Informational request only. Never use this as an authorization role.
+              requested_account_type: accountType
+            }
+          }
+        });
 
-              role
-            });
-
-        if (profileError) {
-
-          console.error(
-            "PROFILE CREATION ERROR:",
-            profileError
-          );
-
-          $("#authMessage").textContent =
-            "Account created. Profile database setup needs attention: " +
-            profileError.message;
-
-          $("#signupForm").reset();
-
+        if (error) {
+          if (message) message.textContent = error.message;
           return;
         }
-      }
 
-      $("#authMessage").textContent =
-        data.session
-          ? "Account created successfully. Opening your dashboard..."
-          : "Account created. You can now sign in.";
+        if (data.user && data.session) {
+          state.user = data.user;
+          await loadProfile();
 
-      $("#signupForm").reset();
+          const applicationSubmitted =
+            accountType === "student"
+              ? true
+              : await ensureRoleApplication(data.user);
 
-      if (data.session) {
+          if (accountType === "student") {
+            if (message) message.textContent =
+              "Student account created successfully. Opening your dashboard...";
+          } else if (applicationSubmitted) {
+            if (message) message.textContent =
+              `${accountType === "teacher" ? "Teacher" : "Parent"} access request submitted. Your account remains on Student access until an administrator approves it.`;
+          } else {
+            if (message) message.textContent =
+              "Account created, but the access request could not be saved. Please sign in again later or contact an administrator. Student access remains active.";
+          }
 
-        state.user =
-          data.user;
+          await showApp();
+        } else {
+          if (message) message.textContent =
+            accountType === "student"
+              ? "Account created. Check your email to confirm your account, then sign in."
+              : `Account created. Check your email to confirm your account. Your ${accountType} access request will be submitted after your first sign-in; Student access remains active until approval.`;
+        }
 
-        await loadProfile();
-
-        await showApp();
+        $("#signupForm").reset();
+      } catch (signupError) {
+        console.error("SIGNUP ERROR:", signupError);
+        if (message) message.textContent =
+          "Unable to create your account right now. Please try again.";
+      } finally {
+        if (submitButton) submitButton.disabled = false;
       }
     }
   );
@@ -11608,24 +11618,13 @@ async function startLiveClass(classId) {
     if (classError) throw classError;
     if (!ownedClass) throw new Error("This class does not belong to your teacher account.");
 
-
     const { data, error: insertError } = await supabaseClient
       .from("live_classes")
-      .insert({
-    class_id: classId,
-    teacher_id: state.user.id,
-    title: "Live Class",
-    starts_at: new Date().toISOString(),
-    duration_minutes: 60,
-    status: "live"
-   })
-   .select("id,class_id,teacher_id,title,status")
-   .single();
-
-   if (insertError) throw insertError;
-
-   liveRecord = data;
-
+      .insert({ class_id: classId, teacher_id: state.user.id, status: "live" })
+      .select("id,class_id,teacher_id,status")
+      .single();
+    if (insertError) throw insertError;
+    liveRecord = data;
 
     const credentials = await saConnectLiveClass(liveRecord.id);
     if (livePreviewStream) {
