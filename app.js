@@ -204,18 +204,12 @@ const NAV = {
   ],
 
   parent: [
-    ["home", "⌂", "Home"],
-    ["classes", "▣", "Classes"],
-    ["live-classroom", "●", "LIVE Classroom"],
-    ["replay", "▶", "Replay"],
-    ["progress", "↗", "Progress"],
-    ["calendar", "▦", "Calendar"],
-    ["attendance", "✓", "Attendance"],
-    ["grades", "▤", "Gradebook"],
-    ["resources", "▣", "Resources"],
-    ["planner", "◷", "Study Planner"],
-    ["console", "⌘", "Console"],
-    ["reports", "▥", "Reports"],
+    ["home", "⌂", "Overview"],
+    ["classes", "▣", "My Child's Classes"],
+    ["homework", "✓", "Homework"],
+    ["grades", "▤", "Quiz Results"],
+    ["attendance", "◷", "Attendance"],
+    ["reports", "▥", "Academic Analytics"],
     ["notifications", "🔔", "Notifications"],
     ["profile", "◉", "Profile"]
   ]
@@ -269,9 +263,10 @@ function renderNav() {
 async function ensureRoleApplication(user = state.user) {
   if (!user || !supabaseClient) return false;
 
-  // This metadata is only an application request, never an authorization role.
+  // Teacher remains approval-based. Parent activation is handled by the database signup trigger;
+  // Parent academic access remains restricted to approved parent_children relationships.
   const requestedRole = user.user_metadata?.requested_account_type;
-  if (!["teacher", "parent"].includes(requestedRole)) return true;
+  if (requestedRole !== "teacher") return true;
 
   const { error } = await supabaseClient
     .from("account_role_applications")
@@ -3033,140 +3028,356 @@ function formatQuizTime(
    PARENT DASHBOARD
 ========================================================= */
 
-async function renderParentHome() {
-  const name =
-    getDisplayName();
+/* =========================================================
+   PARENT MONITORING V1 — ACTUAL SUPABASE SCHEMA
+   Uses existing tables:
+   parent_children, profiles, class_members, classes,
+   subjects, attendance, homework, homework_submissions,
+   quizzes, quiz_attempts, student_progress.
+========================================================= */
 
-  let children = [];
+async function parentGetChildren() {
+  const { data: links, error: linkError } = await supabaseClient
+    .from("parent_children")
+    .select("id,student_id,status,verified_at")
+    .eq("parent_id", state.user.id)
+    .eq("status", "approved");
 
-  const { data, error } =
-    await supabaseClient
-      .from("parent_children")
-      .select(`
-        id,
-        student_id,
-        profiles:student_id (
-          id,
-          full_name,
-          role
-        )
-      `)
-      .eq(
-        "parent_id",
-        state.user.id
-      );
+  if (linkError) throw linkError;
+  if (!links?.length) return [];
 
-  if (!error) {
-    children = data || [];
+  const ids = links.map(row => row.student_id);
+  const { data: profiles, error: profileError } = await supabaseClient
+    .from("profiles")
+    .select("id,full_name,role,school,form_year,avatar_url")
+    .in("id", ids);
+
+  if (profileError) throw profileError;
+
+  const byId = Object.fromEntries((profiles || []).map(p => [p.id, p]));
+  return links
+    .map(link => ({ ...link, profile: byId[link.student_id] }))
+    .filter(link => link.profile?.role === "student");
+}
+
+async function parentLoadAcademicData(children) {
+  const studentIds = children.map(child => child.student_id);
+  if (!studentIds.length) {
+    return {
+      memberships: [], classes: [], attendance: [], homework: [],
+      submissions: [], quizzes: [], attempts: [], progress: []
+    };
   }
 
-  $("#content").innerHTML = `
-    <div class="page-head">
+  const [membershipResult, attendanceResult, attemptResult, progressResult, submissionResult] =
+    await Promise.all([
+      supabaseClient.from("class_members")
+        .select("id,class_id,student_id,status")
+        .in("student_id", studentIds)
+        .eq("status", "active"),
+      supabaseClient.from("attendance")
+        .select("id,class_id,student_id,attended,attended_at")
+        .in("student_id", studentIds)
+        .order("attended_at", { ascending: false })
+        .limit(500),
+      supabaseClient.from("quiz_attempts")
+        .select("id,quiz_id,student_id,score,started_at,completed_at,quizzes(id,title,class_id)")
+        .in("student_id", studentIds)
+        .order("completed_at", { ascending: false })
+        .limit(500),
+      supabaseClient.from("student_progress")
+        .select("id,student_id,subject_id,progress,lessons_completed,homework_completed,quiz_average,updated_at,subjects(id,name)")
+        .in("student_id", studentIds),
+      supabaseClient.from("homework_submissions")
+        .select("id,homework_id,student_id,score,feedback,submitted_at")
+        .in("student_id", studentIds)
+        .order("submitted_at", { ascending: false })
+        .limit(500)
+    ]);
 
+  for (const result of [membershipResult, attendanceResult, attemptResult, progressResult, submissionResult]) {
+    if (result.error) throw result.error;
+  }
+
+  const memberships = membershipResult.data || [];
+  const classIds = [...new Set(memberships.map(row => row.class_id))];
+  const [classResult, homeworkResult] = await Promise.all([
+    classIds.length
+      ? supabaseClient.from("classes")
+          .select("id,title,description,subject_id,teacher_id,schedule_text,status,subjects(name),profiles:teacher_id(full_name)")
+          .in("id", classIds)
+      : Promise.resolve({ data: [], error: null }),
+    classIds.length
+      ? supabaseClient.from("homework")
+          .select("id,class_id,title,description,due_at,created_at,teacher_id")
+          .in("class_id", classIds)
+          .order("due_at", { ascending: true })
+          .limit(500)
+      : Promise.resolve({ data: [], error: null })
+  ]);
+
+  if (classResult.error) throw classResult.error;
+  if (homeworkResult.error) throw homeworkResult.error;
+
+  const homework = homeworkResult.data || [];
+  const homeworkIds = homework.map(row => row.id);
+  const submissionRows = submissionResult.data || [];
+
+  return {
+    memberships,
+    classes: classResult.data || [],
+    attendance: attendanceResult.data || [],
+    homework,
+    submissions: submissionRows,
+    quizzes: [],
+    attempts: attemptResult.data || [],
+    progress: progressResult.data || []
+  };
+}
+
+function parentEmpty(title, detail) {
+  return `<div class="parent-empty"><div class="parent-empty-icon">◇</div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(detail)}</p></div>`;
+}
+
+function parentChildName(children, studentId) {
+  return children.find(child => child.student_id === studentId)?.profile?.full_name || "Student";
+}
+
+async function renderParentHome() {
+  $("#content").innerHTML = `<section class="parent-shell">
+    <div class="parent-hero">
       <div>
+        <div class="eyebrow">SMART ACADEMY · PARENT MONITORING CENTER</div>
+        <h1>Welcome, ${escapeHtml(getDisplayName())}</h1>
+        <p>Monitor verified academic records and your child's learning progress.</p>
+      </div>
+      <button class="primary-btn" onclick="openLinkChildModal()">＋ Request child link</button>
+    </div>
+    <div id="parentOverview" class="parent-stats">
+      <article class="parent-stat"><small>LINKED CHILDREN</small><strong>—</strong><span>Verified accounts</span></article>
+      <article class="parent-stat"><small>QUIZ ATTEMPTS</small><strong>—</strong><span>Recorded results</span></article>
+      <article class="parent-stat"><small>ATTENDANCE RATE</small><strong>—</strong><span>Recorded sessions</span></article>
+    </div>
+    <div class="parent-section-head"><div><div class="eyebrow">FAMILY MONITORING</div><h2>My Children</h2></div></div>
+    <div id="parentChildren" class="parent-child-grid"><div class="panel">Loading verified links…</div></div>
+    <div class="parent-note"><strong>Privacy protection</strong><span>Only children with an approved parent-child link are shown. Parent access is read-only.</span></div>
+  </section>`;
 
-        <div class="eyebrow">
-          PARENT INSIGHT CENTER
+  try {
+    const children = await parentGetChildren();
+    if (!children.length) {
+      $("#parentOverview").innerHTML = `
+        <article class="parent-stat"><small>LINKED CHILDREN</small><strong>0</strong><span>Verified accounts</span></article>
+        <article class="parent-stat"><small>QUIZ ATTEMPTS</small><strong>—</strong><span>No linked child data</span></article>
+        <article class="parent-stat"><small>ATTENDANCE RATE</small><strong>—</strong><span>No linked child data</span></article>`;
+      $("#parentChildren").innerHTML = parentEmpty(
+        "No verified child linked",
+        "Enter your child's Student account UUID to send a link request. Your child must approve it before their information is displayed."
+      ) + `<div class="parent-empty"><button class="primary-btn" onclick="openLinkChildModal()">Request child link</button></div>`;
+      return;
+    }
+
+    const data = await parentLoadAcademicData(children);
+    const attendance = data.attendance;
+    const presentCount = attendance.filter(row => row.attended === true).length;
+    const attendanceRate = attendance.length
+      ? Math.round((presentCount / attendance.length) * 100) + "%"
+      : "—";
+
+    $("#parentOverview").innerHTML = `
+      <article class="parent-stat"><small>LINKED CHILDREN</small><strong>${children.length}</strong><span>Verified accounts</span></article>
+      <article class="parent-stat"><small>QUIZ ATTEMPTS</small><strong>${data.attempts.length}</strong><span>Recorded attempts</span></article>
+      <article class="parent-stat"><small>ATTENDANCE RATE</small><strong>${attendanceRate}</strong><span>${attendance.length} attendance records</span></article>`;
+
+    $("#parentChildren").innerHTML = children.map(child => {
+      const sid = child.student_id;
+      const childAttempts = data.attempts.filter(row => row.student_id === sid && row.score !== null);
+      const childAttendance = attendance.filter(row => row.student_id === sid);
+      const childProgress = data.progress.filter(row => row.student_id === sid);
+      const average = childAttempts.length
+        ? Math.round(childAttempts.reduce((sum, row) => sum + Number(row.score), 0) / childAttempts.length) + "%"
+        : "—";
+      const rate = childAttendance.length
+        ? Math.round(childAttendance.filter(row => row.attended === true).length / childAttendance.length * 100) + "%"
+        : "—";
+      const progress = childProgress.length
+        ? Math.round(childProgress.reduce((sum, row) => sum + Number(row.progress || 0), 0) / childProgress.length) + "%"
+        : "—";
+      return `<article class="parent-child-card">
+        <div class="parent-child-top">
+          <div class="parent-avatar">✦</div>
+          <div><h3>${escapeHtml(child.profile.full_name || "Student")}</h3>
+          <small>${escapeHtml([child.profile.form_year, child.profile.school].filter(Boolean).join(" · ") || "Student account")}</small></div>
+          <span class="parent-verified">VERIFIED</span>
         </div>
+        <div class="parent-child-metrics">
+          <div><small>QUIZ AVG.</small><strong>${average}</strong></div>
+          <div><small>ATTENDANCE</small><strong>${rate}</strong></div>
+          <div><small>PROGRESS</small><strong>${progress}</strong></div>
+        </div>
+        <p class="parent-muted">${childAttempts.length} quiz attempts · ${childAttendance.length} attendance records · ${childProgress.length} subject progress records</p>
+      </article>`;
+    }).join("");
+  } catch (error) {
+    console.error("Parent dashboard load failed:", error);
+    $("#parentChildren").innerHTML = parentEmpty(
+      "Parent data unavailable",
+      error.message || "Check the Parent Monitoring SQL migration and Supabase RLS policies."
+    );
+  }
+}
 
-        <h1>
-          Hello,
-          ${escapeHtml(name)}.
-        </h1>
+async function renderParentAttendance() {
+  $("#content").innerHTML = v15PageHead(
+    "FAMILY MONITORING", "Attendance", "Read-only attendance history for verified linked children."
+  ) + `<div class="panel"><div id="parentAttendanceList">Loading attendance…</div></div>`;
 
-        <p>
-          Monitor your child's learning journey.
-        </p>
+  try {
+    const children = await parentGetChildren();
+    if (!children.length) {
+      $("#parentAttendanceList").innerHTML = parentEmpty("No verified child linked", "A Student account must approve your link request first.");
+      return;
+    }
+    const data = await parentLoadAcademicData(children);
+    const names = Object.fromEntries(children.map(child => [child.student_id, child.profile.full_name || "Student"]));
+    const rows = data.attendance;
+    $("#parentAttendanceList").innerHTML = rows.length
+      ? `<div class="v15-table-wrap"><table class="v15-table"><thead><tr><th>Student</th><th>Class ID</th><th>Date</th><th>Status</th></tr></thead><tbody>
+        ${rows.map(row => `<tr><td>${escapeHtml(names[row.student_id])}</td><td>${escapeHtml(row.class_id ?? "—")}</td><td>${escapeHtml(v15Date(row.attended_at))}</td><td><span class="v15-status ${row.attended ? "present" : "absent"}">${row.attended ? "Present" : "Absent"}</span></td></tr>`).join("")}
+      </tbody></table></div>`
+      : parentEmpty("No attendance records", "Attendance records will appear after the teacher records attendance.");
+  } catch (error) {
+    $("#parentAttendanceList").innerHTML = parentEmpty("Attendance unavailable", error.message || "Check Supabase access.");
+  }
+}
 
-      </div>
+async function renderParentGrades() {
+  $("#content").innerHTML = v15PageHead(
+    "ACADEMIC MONITORING", "Quiz Results", "Quiz attempts recorded for verified linked children."
+  ) + `<div class="panel"><div id="parentGradeList">Loading quiz results…</div></div>`;
 
-      <button
-        class="primary-btn"
-        onclick="openLinkChildModal()">
+  try {
+    const children = await parentGetChildren();
+    if (!children.length) {
+      $("#parentGradeList").innerHTML = parentEmpty("No verified child linked", "A Student account must approve your link request first.");
+      return;
+    }
+    const data = await parentLoadAcademicData(children);
+    const rows = data.attempts;
+    $("#parentGradeList").innerHTML = rows.length
+      ? `<div class="v15-table-wrap"><table class="v15-table"><thead><tr><th>Student</th><th>Quiz</th><th>Score</th><th>Completed</th></tr></thead><tbody>
+        ${rows.map(row => `<tr><td>${escapeHtml(parentChildName(children, row.student_id))}</td><td>${escapeHtml(row.quizzes?.title || "Quiz")}</td><td><strong>${row.score === null ? "—" : Number(row.score) + "%"}</strong></td><td>${escapeHtml(v15Date(row.completed_at))}</td></tr>`).join("")}
+      </tbody></table></div>`
+      : parentEmpty("No quiz attempts yet", "Quiz results will appear after your child completes a quiz.");
+  } catch (error) {
+    $("#parentGradeList").innerHTML = parentEmpty("Quiz results unavailable", error.message || "Check Supabase access.");
+  }
+}
 
-        + Link Child
+async function renderParentClasses() {
+  $("#content").innerHTML = v15PageHead(
+    "LEARNING OVERVIEW", "My Child's Classes", "Classes joined by your verified children."
+  ) + `<div id="parentClassesList" class="parent-child-grid">Loading classes…</div>`;
 
-      </button>
+  try {
+    const children = await parentGetChildren();
+    if (!children.length) {
+      $("#parentClassesList").innerHTML = parentEmpty("No verified child linked", "Link a Student account to view classes.");
+      return;
+    }
+    const data = await parentLoadAcademicData(children);
+    const classMap = Object.fromEntries(data.classes.map(row => [row.id, row]));
+    const cards = data.memberships.map(member => {
+      const klass = classMap[member.class_id];
+      if (!klass) return "";
+      return `<article class="parent-child-card">
+        <div class="eyebrow">${escapeHtml(klass.subjects?.name || "SUBJECT")}</div>
+        <h3>${escapeHtml(klass.title || "Class")}</h3>
+        <p class="parent-muted">${escapeHtml(klass.description || "No class description provided.")}</p>
+        <p><strong>Student:</strong> ${escapeHtml(parentChildName(children, member.student_id))}</p>
+        <p><strong>Teacher:</strong> ${escapeHtml(klass.profiles?.full_name || "—")}</p>
+        <p><strong>Schedule:</strong> ${escapeHtml(klass.schedule_text || "Not specified")}</p>
+      </article>`;
+    }).filter(Boolean);
+    $("#parentClassesList").innerHTML = cards.length ? cards.join("") : parentEmpty("No active classes", "No active class memberships were found for the linked child accounts.");
+  } catch (error) {
+    $("#parentClassesList").innerHTML = parentEmpty("Classes unavailable", error.message || "Check Supabase access.");
+  }
+}
 
-    </div>
+async function renderParentHomework() {
+  $("#content").innerHTML = v15PageHead(
+    "LEARNING ACTIVITIES", "Homework Monitoring", "Assignments and submissions from your verified children's classes."
+  ) + `<div class="panel"><div id="parentHomeworkList">Loading homework…</div></div>`;
 
-    <div class="stats-grid">
-
-      <div class="stat-card">
-        <span>👧</span>
-        <strong>${children.length}</strong>
-        <small>Children</small>
-      </div>
-
-      <div class="stat-card">
-        <span>📚</span>
-        <strong>—</strong>
-        <small>Classes</small>
-      </div>
-
-      <div class="stat-card">
-        <span>🎯</span>
-        <strong>—</strong>
-        <small>Progress</small>
-      </div>
-
-      <div class="stat-card">
-        <span>🔔</span>
-        <strong>${state.notifications.length}</strong>
-        <small>Notifications</small>
-      </div>
-
-    </div>
-
-    <div class="panel">
-
-      <h2>
-        My Children
-      </h2>
-
-      ${
-        children.length
-          ? children
-              .map(
-                (child) => `
-                  <div class="list-item">
-
-                    <strong>
-                      👤
-                      ${escapeHtml(
-                        child.profiles?.full_name ||
-                        "Student"
-                      )}
-                    </strong>
-
-                    <br>
-
-                    <small>
-                      Student account
-                    </small>
-
-                  </div>
-                `
-              )
-              .join("")
-          : `
-            <div class="empty">
-
-              <h3>
-                No child linked
-              </h3>
-
-              <p>
-                Link your child's Student account
-                to monitor their learning.
-              </p>
-
-            </div>
-          `
+  try {
+    const children = await parentGetChildren();
+    if (!children.length) {
+      $("#parentHomeworkList").innerHTML = parentEmpty("No verified child linked", "Link a Student account to view homework.");
+      return;
+    }
+    const data = await parentLoadAcademicData(children);
+    const studentIds = children.map(child => child.student_id);
+    const homeworkIds = data.homework.map(row => row.id);
+    const submissions = data.submissions;
+    const submittedByKey = new Set(submissions.map(row => `${row.student_id}:${row.homework_id}`));
+    const classMap = Object.fromEntries(data.classes.map(row => [row.id, row]));
+    const items = [];
+    for (const task of data.homework) {
+      const members = data.memberships.filter(row => row.class_id === task.class_id && studentIds.includes(row.student_id));
+      for (const member of members) {
+        const submission = submissions.find(row => row.homework_id === task.id && row.student_id === member.student_id);
+        items.push({ task, member, submission });
       }
+    }
+    $("#parentHomeworkList").innerHTML = items.length
+      ? `<div class="v15-table-wrap"><table class="v15-table"><thead><tr><th>Student</th><th>Class</th><th>Homework</th><th>Due</th><th>Submission</th><th>Score</th></tr></thead><tbody>
+        ${items.map(item => `<tr><td>${escapeHtml(parentChildName(children, item.member.student_id))}</td><td>${escapeHtml(classMap[item.task.class_id]?.title || "Class")}</td><td>${escapeHtml(item.task.title)}</td><td>${escapeHtml(v15Date(item.task.due_at))}</td><td>${item.submission ? "Submitted" : "Not submitted"}</td><td>${item.submission?.score === null || !item.submission ? "—" : escapeHtml(item.submission.score)}</td></tr>`).join("")}
+      </tbody></table></div>`
+      : parentEmpty("No homework found", "Homework assigned to the linked children's active classes will appear here.");
+  } catch (error) {
+    $("#parentHomeworkList").innerHTML = parentEmpty("Homework unavailable", error.message || "Check Supabase access.");
+  }
+}
 
-    </div>
-  `;
+async function renderParentAnalytics() {
+  $("#content").innerHTML = v15PageHead(
+    "ACADEMIC INSIGHTS", "Academic Analytics", "A summary calculated from available attendance, quiz and subject progress records.",
+    `<button class="secondary-btn" onclick="window.print()">Print report</button>`
+  ) + `<div id="parentAnalyticsContent"><div class="panel">Generating report…</div></div>`;
+
+  try {
+    const children = await parentGetChildren();
+    if (!children.length) {
+      $("#parentAnalyticsContent").innerHTML = parentEmpty("No verified child linked", "Link a Student account to generate academic analytics.");
+      return;
+    }
+    const data = await parentLoadAcademicData(children);
+    const present = data.attendance.filter(row => row.attended === true).length;
+    const attendanceRate = data.attendance.length ? Math.round(present / data.attendance.length * 100) : null;
+    const scored = data.attempts.filter(row => row.score !== null);
+    const quizAverage = scored.length ? Math.round(scored.reduce((sum, row) => sum + Number(row.score), 0) / scored.length) : null;
+    const submittedCount = data.submissions.length;
+    const totalAssignments = data.homework.reduce((count, task) =>
+      count + data.memberships.filter(member => member.class_id === task.class_id).length, 0);
+    const homeworkRate = totalAssignments ? Math.round(submittedCount / totalAssignments * 100) : null;
+    const progressRows = data.progress;
+
+    $("#parentAnalyticsContent").innerHTML = `
+      <div class="parent-stats">
+        <article class="parent-stat"><small>ATTENDANCE RATE</small><strong>${attendanceRate === null ? "—" : attendanceRate + "%"}</strong><span>${data.attendance.length} recorded sessions</span></article>
+        <article class="parent-stat"><small>QUIZ AVERAGE</small><strong>${quizAverage === null ? "—" : quizAverage + "%"}</strong><span>${scored.length} scored attempts</span></article>
+        <article class="parent-stat"><small>HOMEWORK SUBMITTED</small><strong>${homeworkRate === null ? "—" : homeworkRate + "%"}</strong><span>${submittedCount} submissions · ${totalAssignments} assigned slots</span></article>
+      </div>
+      <div class="panel"><div class="v15-panel-head"><h2>Subject progress</h2></div>
+        ${progressRows.length ? `<div class="v15-table-wrap"><table class="v15-table"><thead><tr><th>Student</th><th>Subject</th><th>Progress</th><th>Lessons</th><th>Homework</th><th>Quiz avg.</th></tr></thead><tbody>
+        ${progressRows.map(row => `<tr><td>${escapeHtml(parentChildName(children, row.student_id))}</td><td>${escapeHtml(row.subjects?.name || "Subject")}</td><td>${Number(row.progress || 0)}%</td><td>${Number(row.lessons_completed || 0)}</td><td>${Number(row.homework_completed || 0)}</td><td>${row.quiz_average === null ? "—" : Number(row.quiz_average) + "%"}</td></tr>`).join("")}
+        </tbody></table></div>` : parentEmpty("No subject progress yet", "Subject progress appears when progress records are saved.")}
+      </div>
+      <div class="parent-note"><strong>Report accuracy</strong><span>Only records returned by Supabase are included. Missing records are shown as — and are not treated as zero.</span></div>`;
+  } catch (error) {
+    $("#parentAnalyticsContent").innerHTML = parentEmpty("Analytics unavailable", error.message || "Check Supabase access.");
+  }
 }
 
 /* =========================================================
@@ -10076,161 +10287,20 @@ async function createClass(
 ========================================================= */
 
 async function openLinkChildModal() {
-
-  if (
-    state.role !== "parent"
-  ) {
-
-    showToast(
-      "Parent access required."
-    );
-
-    return;
-  }
-
-  openModal(`
-    <div class="eyebrow">
-      PARENT
-    </div>
-
-    <h2>
-      Link Child
-    </h2>
-
-    <p>
-      Enter the Student account ID.
-    </p>
-
-    <form
-      id="linkChildForm">
-
-      <input
-        id="childId"
-        type="text"
-        placeholder="Student UUID"
-        required
-      >
-
-      <button
-        class="primary-btn"
-        type="submit">
-
-        Link Child
-
-      </button>
-
-    </form>
-  `);
-
-  $("#linkChildForm")
-    ?.addEventListener(
-      "submit",
-      linkChild
-    );
+  if(state.role!=="parent")return showToast("Parent access required.");
+  openModal(`<div class="eyebrow">SECURE FAMILY LINK</div><h2>Request child access</h2><p>Enter the Student account ID. Your child must approve before their academic information is shared.</p><form id="linkChildForm" class="v15-form"><label>Student account ID<input id="childId" autocomplete="off" placeholder="Paste Student UUID" required></label><button class="primary-btn" type="submit">Send approval request</button></form>`);
+  $("#linkChildForm")?.addEventListener("submit",linkChild);
 }
-
-window.openLinkChildModal =
-  openLinkChildModal;
-
-async function linkChild(
-  event
-) {
-
-  event.preventDefault();
-
-  const studentId =
-    $("#childId")
-      ?.value
-      .trim();
-
-  const {
-    data: student,
-    error: studentError
-  } =
-    await supabaseClient
-      .from("profiles")
-      .select(
-        "id,full_name,role"
-      )
-      .eq(
-        "id",
-        studentId
-      )
-      .maybeSingle();
-
-  if (
-    studentError ||
-    !student
-  ) {
-
-    showToast(
-      "Student account not found."
-    );
-
-    return;
-  }
-
-  if (
-    student.role !==
-    "student"
-  ) {
-
-    showToast(
-      "That account is not a Student."
-    );
-
-    return;
-  }
-
-  const { error } =
-    await supabaseClient
-      .from("parent_children")
-      .insert({
-        parent_id:
-          state.user.id,
-
-        student_id:
-          studentId
-      });
-
-  if (error) {
-
-    if (
-      error.code ===
-      "23505"
-    ) {
-
-      showToast(
-        "This child is already linked."
-      );
-
-      return;
-    }
-
-    console.error(error);
-
-    showToast(
-      error.message
-    );
-
-    return;
-  }
-
-  closeModal();
-
-  showToast(
-    "Child linked successfully!"
-  );
-
-  await renderPage();
+window.openLinkChildModal=openLinkChildModal;
+async function linkChild(event){event.preventDefault();const studentId=$("#childId")?.value.trim();if(!studentId)return;const {error}=await supabaseClient.rpc("request_parent_child_link",{p_student_id:studentId});if(error){console.error(error);return showToast(error.message||"Request failed. Apply the Parent Monitoring migration first.");}closeModal();showToast("Request sent. Waiting for student approval.");await renderParentHome();}
+window.approveParentLink=async function(id){const{error}=await supabaseClient.rpc("respond_parent_child_link",{p_request_id:id,p_approve:true});if(error)return showToast(error.message||"Could not approve request.");showToast("Parent link approved.");await renderPage();};
+window.rejectParentLink=async function(id){const{error}=await supabaseClient.rpc("respond_parent_child_link",{p_request_id:id,p_approve:false});if(error)return showToast(error.message||"Could not decline request.");showToast("Request declined.");await renderPage();};
+async function renderIncomingParentRequests(){
+  if(state.role!=="student")return;const host=$("#content");if(!host)return;
+  try{const{data,error}=await supabaseClient.from("parent_child_link_requests").select("id,parent_id,created_at").eq("student_id",state.user.id).eq("status","pending").order("created_at",{ascending:false});if(error)throw error;if(!data?.length)return;
+    const section=document.createElement("section");section.className="panel parent-request-panel";section.innerHTML=`<div class="eyebrow">ACCOUNT PRIVACY</div><h2>Parent access requests</h2><p>Approve only if you recognise this parent. Approval allows read-only access to your academic records.</p>`+data.map(r=>`<article class="v15-record"><div class="v15-record-main"><strong>Parent account · …${escapeHtml(r.parent_id.slice(-6))}</strong><p>Requests access to your academic progress.</p></div><button class="primary-btn" onclick="approveParentLink('${r.id}')">Approve</button><button class="secondary-btn" onclick="rejectParentLink('${r.id}')">Decline</button></article>`).join("");host.prepend(section);
+  }catch(e){console.warn("Incoming parent requests:",e.message);}
 }
-
-
-/* =========================================================
-   V15 — CORE ACADEMIC MODULES
-   Requires the V15 database migration in this project.
-========================================================= */
-
 const V15_TABLES = {
   calendar: "calendar_events",
   attendance: "attendance_records",
@@ -10308,6 +10378,7 @@ async function saveCalendarEvent(event) {
 
 /* 2. ATTENDANCE */
 async function renderAttendance() {
+  if(state.role==="parent") return renderParentAttendance();
   await v15LoadClasses();
   const teacher = state.role === "teacher";
   $("#content").innerHTML = v15PageHead("CLASS MANAGEMENT", "Attendance", teacher ? "Record and review attendance for your classes." : "Review your attendance history and check in to a class.") + `<div class="panel"><div class="v15-panel-head"><h2>${teacher ? "Record attendance" : "Class check-in"}</h2></div><form class="v15-form" onsubmit="saveV15Attendance(event)"><div class="v15-form-row"><label>Class<select id="v15AttendanceClass" required>${v15ClassOptions()}</select></label><label>Date<input id="v15AttendanceDate" type="date" value="${v15Today()}" required></label></div>${teacher ? `<label>Student user ID<input id="v15AttendanceStudent" required placeholder="Paste student's Supabase user ID"></label>` : ""}<label>Status<select id="v15AttendanceStatus"><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select></label><button class="primary-btn" type="submit">${teacher ? "Save attendance" : "Submit attendance"}</button></form></div><div class="panel"><div class="v15-panel-head"><h2>Attendance history</h2><button class="secondary-btn" onclick="renderAttendance()">Refresh</button></div><div id="attendanceList">Loading records…</div></div>`;
@@ -10329,6 +10400,7 @@ async function saveV15Attendance(event) {
 
 /* 3. GRADEBOOK */
 async function renderGrades() {
+  if(state.role==="parent") return renderParentGrades();
   await v15LoadClasses();
   const teacher = state.role === "teacher";
   $("#content").innerHTML = v15PageHead("ACADEMIC PERFORMANCE", "Gradebook", teacher ? "Record assessment scores and monitor class results." : "View your assessment results and academic feedback.") + (teacher ? `<div class="panel"><h2>Add assessment result</h2><form class="v15-form" onsubmit="saveV15Grade(event)"><div class="v15-form-row"><label>Class<select id="v15GradeClass" required>${v15ClassOptions()}</select></label><label>Student user ID<input id="v15GradeStudent" required placeholder="Student's Supabase user ID"></label></div><label>Assessment title<input id="v15GradeTitle" required maxlength="120" placeholder="e.g. Chapter 3 Test"></label><div class="v15-form-row"><label>Score<input id="v15GradeScore" type="number" min="0" step="0.01" required></label><label>Maximum score<input id="v15GradeMax" type="number" min="0.01" step="0.01" value="100" required></label></div><button class="primary-btn" type="submit">Save result</button></form></div>` : "") + `<div class="panel"><div class="v15-panel-head"><h2>${teacher ? "Recorded results" : "My results"}</h2><button class="secondary-btn" onclick="renderGrades()">Refresh</button></div><div id="gradeList">Loading results…</div></div>`;
@@ -10373,6 +10445,10 @@ async function toggleV15Task(id,checked){const{error}=await supabaseClient.from(
 
 /* 6. REPORTS */
 async function renderReports(){
+  if(state.role==="parent"){
+    $("#content").innerHTML=v15PageHead("ACADEMIC INSIGHTS","Family Analytics","A factual summary of records available for verified linked children.")+`<div class="panel"><div id="parentAnalytics">Loading…</div></div>`;
+    try{const kids=await parentGetChildren(),ids=kids.map(x=>x.student_id);if(!ids.length){$("#parentAnalytics").innerHTML=v15Empty("No verified child linked","Approve a parent link request to enable monitoring.");return;}const[g,a]=await Promise.all([supabaseClient.from("grade_records").select("score,max_score").in("student_id",ids),supabaseClient.from("attendance_records").select("status").in("student_id",ids)]);if(g.error)throw g.error;if(a.error)throw a.error;const grades=g.data||[],attendance=a.data||[];const avg=grades.length?Math.round(grades.reduce((s,x)=>s+Number(x.score)/Number(x.max_score)*100,0)/grades.length):null;const rate=attendance.length?Math.round(attendance.filter(x=>["present","late"].includes(String(x.status).toLowerCase())).length/attendance.length*100):null;$("#parentAnalytics").innerHTML=`<div class="parent-stats"><article class="parent-stat"><small>ASSESSMENT AVERAGE</small><strong>${avg===null?"—":avg+"%"}</strong><span>${grades.length} records</span></article><article class="parent-stat"><small>ATTENDANCE RATE</small><strong>${rate===null?"—":rate+"%"}</strong><span>${attendance.length} records</span></article><article class="parent-stat"><small>LINKED CHILDREN</small><strong>${kids.length}</strong><span>Verified accounts</span></article></div><p class="parent-muted">No rankings or class comparisons are inferred. Figures use only records visible under current Supabase policies.</p>`;}catch(e){$("#parentAnalytics").innerHTML=v15Empty("Analytics unavailable",e.message||"Check the Parent Monitoring migration.");}return;
+  }
   await v15LoadClasses();
   $("#content").innerHTML=v15PageHead("ACADEMIC INSIGHTS","Reports & Analytics","A summary of activity and academic records available to your account.")+`<div class="v15-stats-grid"><div class="panel"><small>CLASSES</small><h2 id="reportClasses">—</h2></div><div class="panel"><small>ATTENDANCE RECORDS</small><h2 id="reportAttendance">—</h2></div><div class="panel"><small>ASSESSMENTS</small><h2 id="reportGrades">—</h2></div><div class="panel"><small>STUDY TASKS</small><h2 id="reportTasks">—</h2></div></div><div class="panel"><h2>Report notes</h2><p class="v15-muted">Figures are based on records visible to your signed-in account and current Supabase Row Level Security policies. They are not an official transcript.</p><button class="secondary-btn" onclick="renderReports()">Refresh report</button></div>`;
   const queries=[supabaseClient.from("class_members").select("id",{count:"exact",head:true}).eq("student_id",state.user.id),supabaseClient.from(V15_TABLES.attendance).select("id",{count:"exact",head:true}).eq(state.role==="teacher"?"teacher_id":"student_id",state.user.id),supabaseClient.from(V15_TABLES.grades).select("id",{count:"exact",head:true}).eq(state.role==="teacher"?"teacher_id":"student_id",state.user.id),supabaseClient.from(V15_TABLES.tasks).select("id",{count:"exact",head:true}).eq("user_id",state.user.id)];
@@ -10396,6 +10472,8 @@ async function deleteV15Record(table,id){
 ========================================================= */
 
 async function renderPage() {
+
+  if(state.role==="parent" && !["home","classes","homework","grades","attendance","reports","notifications","profile"].includes(state.page)) state.page="home";
 
   renderNav();
 
@@ -10422,6 +10500,7 @@ async function renderPage() {
       else {
 
         await renderStudentHome();
+        await renderIncomingParentRequests();
 
       }
 
@@ -10434,7 +10513,11 @@ async function renderPage() {
 
     case "classes":
 
-      await renderClasses();
+      if (state.role === "parent") {
+        await renderParentClasses();
+      } else {
+        await renderClasses();
+      }
 
       break;
 
@@ -10485,7 +10568,11 @@ async function renderPage() {
 
     case "homework":
 
-      await renderHomework();
+      if (state.role === "parent") {
+        await renderParentHomework();
+      } else {
+        await renderHomework();
+      }
 
       break;
 
@@ -10575,7 +10662,11 @@ async function renderPage() {
       break;
 
     case "reports":
-      await renderReports();
+      if (state.role === "parent") {
+        await renderParentAnalytics();
+      } else {
+        await renderReports();
+      }
       break;
 
     case "console":
@@ -10924,12 +11015,15 @@ $("#signupForm")
           if (accountType === "student") {
             if (message) message.textContent =
               "Student account created successfully. Opening your dashboard...";
+          } else if (accountType === "parent") {
+            if (message) message.textContent =
+              "Parent account created successfully. Opening your Parent Dashboard. Link your child’s Student account to view academic records.";
           } else if (applicationSubmitted) {
             if (message) message.textContent =
-              `${accountType === "teacher" ? "Teacher" : "Parent"} access request submitted. Your account remains on Student access until an administrator approves it.`;
+              "Teacher access request submitted. Your account remains on Student access until an administrator approves it.";
           } else {
             if (message) message.textContent =
-              "Account created, but the access request could not be saved. Please sign in again later or contact an administrator. Student access remains active.";
+              "Account created, but the Teacher access request could not be saved. Please sign in again later or contact an administrator. Student access remains active.";
           }
 
           await showApp();
@@ -10937,7 +11031,9 @@ $("#signupForm")
           if (message) message.textContent =
             accountType === "student"
               ? "Account created. Check your email to confirm your account, then sign in."
-              : `Account created. Check your email to confirm your account. Your ${accountType} access request will be submitted after your first sign-in; Student access remains active until approval.`;
+              : accountType === "parent"
+              ? "Account created. Check your email to confirm your account. Your Parent role will be activated by the database signup trigger after the account is created."
+              : "Account created. Check your email to confirm your account. Your Teacher access request will be submitted after your first sign-in; Student access remains active until approval.";
         }
 
         $("#signupForm").reset();
